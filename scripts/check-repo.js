@@ -3,6 +3,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { isDeepStrictEqual } = require('node:util');
 
 const IGNORED_EVAL_DIRS = new Set(['results']);
 
@@ -1054,28 +1055,6 @@ function listRepoComponents(repoRoot) {
   return { agents, claudeAgents, skills };
 }
 
-function deepEqual(a, b) {
-  if (a === b) return true;
-  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
-  const aArr = Array.isArray(a);
-  if (aArr !== Array.isArray(b)) return false;
-  if (aArr) {
-    if (a.length !== b.length) return false;
-    for (let i = 0; i < a.length; i++) {
-      if (!deepEqual(a[i], b[i])) return false;
-    }
-    return true;
-  }
-  const aKeys = Object.keys(a).sort();
-  const bKeys = Object.keys(b).sort();
-  if (aKeys.length !== bKeys.length) return false;
-  for (let i = 0; i < aKeys.length; i++) {
-    if (aKeys[i] !== bKeys[i]) return false;
-    if (!deepEqual(a[aKeys[i]], b[bKeys[i]])) return false;
-  }
-  return true;
-}
-
 function validateAgentFile(repoRoot, rel, expectedName, errors, opts = {}) {
   const content = fs.readFileSync(path.join(repoRoot, rel), 'utf8');
   const fm = parseFrontmatter(content);
@@ -1174,7 +1153,7 @@ function checkComponentFrontmatter(repoRoot) {
             errors.push(
               `agents/${agentName}.md and ${claudeRel}: frontmatter key "${key}" appears only in ${onlyIn}`
             );
-          } else if (!deepEqual(fm.data[key], claudeFm.data[key])) {
+          } else if (!isDeepStrictEqual(fm.data[key], claudeFm.data[key])) {
             errors.push(
               `agents/${agentName}.md and ${claudeRel}: frontmatter key "${key}" differs (files may differ only in "tools")`
             );
