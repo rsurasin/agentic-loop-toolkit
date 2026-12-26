@@ -167,10 +167,11 @@ repo keeps the details in a private report, `wait` prints them after the
 comment. Fix that finding like any other. For each one it has no details for,
 CI says only that there is one. Run `/security-review` on the branch to find
 it, in a subagent, because it ends the turn it runs in. Without that command,
-have a fresh subagent review the diff for security only; if this harness has no
-subagent tool, stop and ask (never review inline or guess). Fix what it finds. If
-it finds nothing of that severity, ask: don't guess, and don't report the
-finding as fixed. Either way, never put its location, kind or exploit in a
+have a fresh subagent review the diff for security only. If this harness has no
+subagent tool, stop and ask: don't look for the finding yourself, and don't say
+what you think it is, not even to the user. Fix what the subagent finds. If it
+finds nothing of that severity, ask: don't guess, and don't report the finding
+as fixed. Either way, never put its location, kind or exploit in a
 commit, a PR or an issue.
 
 **dev-tasks:** with an active folder, log each round's findings and what
