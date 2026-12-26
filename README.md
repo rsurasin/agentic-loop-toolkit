@@ -1,7 +1,7 @@
 # agentic-loop-toolkit
 
-Universal Claude Code plugin with agents and skills for development
-workflow automation. Works across any language, framework, or
+Universal plugin for Claude Code and Google Antigravity with agents and skills
+for development workflow automation. Works across any language, framework, or
 project type — Go, Python, Rust, TypeScript, Java, Ruby, C#, PHP, and more.
 
 ---
@@ -15,8 +15,9 @@ project type — Go, Python, Rust, TypeScript, Java, Ruby, C#, PHP, and more.
 | `agent-sync` | Audits every agent harness's instruction files (`AGENTS.md`, `.agents/rules/`, `CLAUDE.md`, `.claude/` rules, Gemini, Cursor, Copilot) for factual drift, contradictions, cross-harness setup issues (shadowed `AGENTS.md`, unlinked `.claude/rules`, rules missing `trigger:`), enforcement claims (branch protection, required CI jobs, CODEOWNERS) checked with read-only `gh api`, prose never/always rules a deny rule, hook, test, or CI check could enforce, and bloated/stale rules to prune (pointing to `/doctor prompt-audit`) |
 
 > Test running and app verification are intentionally **not** shipped as
-> generic agents — define a qa/verify skill in each repo's `.claude/`
-> directory instead. See [Example qa and verify skills](#example-qa-and-verify-skills).
+> generic agents — define a qa/verify skill in each repo's `.agents/skills/`
+> (linked from `.claude/skills/`) or `.claude/skills/` directory instead. See
+> [Example qa and verify skills](#example-qa-and-verify-skills).
 
 ### Skills (5) — auto-loaded by Claude when context matches
 
@@ -68,7 +69,9 @@ Monorepos with multiple sub-projects are supported via nested `AGENTS.md` (or `C
 
 ## Installation
 
-### Option 1: Plugin Install (recommended)
+### Claude Code
+
+#### Option 1: Plugin Install (recommended)
 
 In Claude Code:
 
@@ -83,18 +86,46 @@ Choose **"Install for you (user scope)"** for global availability across all pro
 > /plugin marketplace add https://github.com/rsurasin/agentic-loop-toolkit
 > ```
 
-### Option 2: Local (for development/testing)
+#### Option 2: Local (for development/testing)
 
 ```bash
 claude --plugin-dir /path/to/agentic-loop-toolkit
 ```
 
-### NixOS Notes
+#### NixOS Notes
 
 Claude Code stores plugins in `~/.claude/plugins/cache/` (mutable home
 directory state). This works fine on NixOS — just ensure `~/.claude/` isn't
 managed as immutable by home-manager. Run `/plugin install` once after
 `claude` is available in your shell.
+
+### Google Antigravity
+
+Install from GitHub:
+
+```bash
+agy plugin install https://github.com/rsurasin/agentic-loop-toolkit
+```
+
+For local development/testing from a checkout:
+
+```bash
+agy plugin install /path/to/agentic-loop-toolkit
+```
+
+To test in a single repo without installing globally, copy the plugin into
+`.agents/plugins/agentic-loop-toolkit/` and add `.agents/plugins/` to that
+repo's `.git/info/exclude`.
+
+### Tested Coding Agents
+
+| Agent | Version Tested | Works | Known Differences / Limitations |
+|-------|----------------|-------|---------------------------------|
+| **Claude Code** | `2.1.357` | All 5 skills, `agent-sync` (`agents/claude/agent-sync.md`), `/simplify`, `/code-review`, `/security-review`, `/doctor prompt-audit`, hooks and deny rules | None |
+| **Google Antigravity** | `1.6.2` | All 5 skills, `agent-sync` (`agents/agent-sync.md`), subagent `review-plan`, background `pr-loop.js wait`, repo skills in `.agents/skills/` | No Claude-only built-in commands (`/simplify` falls back to a manual cleanup pass, `/security-review` falls back to a subagent diff review, `/doctor prompt-audit` is unavailable); `.claude/settings.json` hooks and deny rules don't load; nested `AGENTS.md` files are skipped; `.claude/skills/` isn't loaded directly (use `.agents/skills/` with `.claude/skills -> ../.agents/skills`); `agy -p` skips `ask_question` prompts (treated as headless/unattended); `agy plugin validate --strict` warns on root `AGENTS.md` (run without `--strict`) |
+
+Gemini CLI (needs `.gemini/settings.json` for `AGENTS.md`) and pi are not
+tested here; neither is blocked, neither is promised.
 
 ---
 
@@ -111,10 +142,12 @@ read them, so Claude Code, Codex, Antigravity and Gemini all see the
 same instructions.
 
 ```
-AGENTS.md                 # main instructions, including the test command
-src/api/AGENTS.md         # optional: one part of the code (Claude Code, Codex; not Antigravity)
-.agents/rules/*.md        # rule files
+AGENTS.md                           # main instructions, including the test command
+src/api/AGENTS.md                   # optional: one part of the code (Claude Code, Codex; not Antigravity)
+.agents/rules/*.md                  # rule files
+.agents/skills/verify/SKILL.md      # optional: repo-local verify skill
 .claude/rules -> ../.agents/rules   # link, so Claude Code reads the rules
+.claude/skills -> ../.agents/skills # link, so Claude Code reads the skills
 ```
 
 - **No `CLAUDE.md`, or one that points to `AGENTS.md`.** Claude Code
@@ -163,13 +196,15 @@ src/api/AGENTS.md         # optional: one part of the code (Claude Code, Codex; 
   ```
 
   A rule for the whole repo needs only `trigger: always_on`.
-- **Link `.claude/rules` back:**
-  `mkdir -p .claude && ln -s ../.agents/rules .claude/rules`,
-  then commit the link. Claude Code never reads `.agents/` directly.
+- **Link `.claude/rules` and `.claude/skills` back:**
+  `mkdir -p .claude && ln -s ../.agents/rules .claude/rules` (and
+  `ln -s ../.agents/skills .claude/skills` when the repo has skills under
+  `.agents/skills/`), then commit the links. Claude Code never reads `.agents/`
+  directly, and Antigravity ignores `.claude/skills/`.
 - **Gemini CLI** reads `AGENTS.md` only when `.gemini/settings.json`
   lists it: `{"context": {"fileName": ["AGENTS.md"]}}`.
-- **Edit the real files**, `AGENTS.md` and `.agents/rules/`, not the
-  links. Some editors save by replacing a link with a copy, which then
+- **Edit the real files**, `AGENTS.md`, `.agents/rules/`, and `.agents/skills/`,
+  not the links. Some editors save by replacing a link with a copy, which then
   drifts.
 - **On Windows**, links need `git config core.symlinks true` (and
   Developer Mode). Without it, git checks a link out as a small text
@@ -191,7 +226,9 @@ To move an existing Claude project to an `AGENTS.md` project:
   `globs:`) for Antigravity;
 - link the old folder back:
   `mkdir -p .claude && ln -s ../.agents/rules .claude/rules`,
-  then `git add .claude/rules`.
+  then `git add .claude/rules`;
+- if `.claude/skills/` exists, move it to `.agents/skills/` and commit the link
+  `ln -s ../.agents/skills .claude/skills` the same way.
 
 ### Both setups
 
@@ -220,9 +257,11 @@ To move an existing Claude project to an `AGENTS.md` project:
   file names none. A nested `AGENTS.md` (a nested `CLAUDE.md` in a Claude
   project) can name its own folder's command, which runs too when the branch
   changes a file there.
-- **Add a verify skill** in `.claude/skills/` that proves a change works in
-  the running app. Its result goes in the PR body, and without one a change
-  of behavior reads HIGH (unverified). See
+- **Add a verify skill** in `.agents/skills/` (with
+  `.claude/skills -> ../.agents/skills`) in an `AGENTS.md` project, or in
+  `.claude/skills/` in a Claude project, that proves a change works in the
+  running app. Its result goes in the PR body, and without one a change of
+  behavior reads HIGH (unverified). See
   [Example qa and verify skills](#example-qa-and-verify-skills).
 - **Add a PR template** (`.github/pull_request_template.md`). The `pr-body`
   job checks that every section is filled in.
@@ -239,7 +278,8 @@ To move an existing Claude project to an `AGENTS.md` project:
 Name the test command in `AGENTS.md` (or `CLAUDE.md`): `/commit-push-pr` runs
 it before every push, and falls back to the package scripts. It doesn't look
 for a qa skill, but one is still useful when you ask for the tests yourself,
-such as `.claude/skills/qa/SKILL.md`:
+such as `.agents/skills/qa/SKILL.md` (`.claude/skills/qa/SKILL.md` in a Claude
+project):
 
 ```markdown
 ---
@@ -251,10 +291,12 @@ Run `make test` (unit + integration). On failure, report the failing test
 names and the relevant output. Never edit tests to make them pass.
 ```
 
-And `.claude/skills/verify/SKILL.md` with the project's real build/run/smoke
-steps. `/commit-push-pr` runs the verify skill and records its result in the
-PR body. Without one, runtime verification is recorded `NOT RUN`, which raises
-the risk level of a PR that changes behavior.
+And `.agents/skills/verify/SKILL.md` (`.claude/skills/verify/SKILL.md` in a
+Claude project) with the project's real build/run/smoke steps. `/commit-push-pr`
+runs the verify skill (or reads it from those paths if no verify skill is
+loaded) and records its result in the PR body. Without one, runtime
+verification is recorded `NOT RUN`, which raises the risk level of a PR that
+changes behavior.
 
 ---
 
@@ -479,14 +521,18 @@ for it.
 
 ```
 agentic-loop-toolkit/
+├── .agents/
+│   └── skills/
+│       └── verify/SKILL.md          # How to prove a change to this repo works, by what it touches
+├── .antigravity-plugin/
+│   └── plugin.json                  # Antigravity plugin manifest
 ├── .claude/
 │   ├── settings.json                # This repo's Stop hook and deny rules for agent sessions
 │   ├── hooks/
 │   │   └── on-stop.js               # Stop hook: runs the verify command, sends Claude back on failure (3 tries)
-│   └── skills/
-│       └── verify/SKILL.md          # How to prove a change to this repo works, by what it touches
+│   └── skills -> ../.agents/skills  # Symlink so Claude Code loads .agents/skills/
 ├── .claude-plugin/
-│   ├── plugin.json                  # Plugin manifest
+│   ├── plugin.json                  # Claude Code plugin manifest (points agents at agents/claude/)
 │   └── marketplace.json             # Distribution catalog
 ├── .github/
 │   ├── pull_request_template.md     # The PR format every agent fills in
@@ -496,7 +542,9 @@ agentic-loop-toolkit/
 │       ├── ci.yml                   # CI: check (consistency + unit tests), pr-body and review jobs
 │       └── new-model.yml            # Weekly: opens an issue when there is a newer Opus to review with
 ├── agents/
-│   └── agent-sync.md                # Cross-harness instruction file auditor & rule-pruning checker
+│   ├── agent-sync.md                # Cross-harness instruction file auditor (Antigravity tool names)
+│   └── claude/
+│       └── agent-sync.md            # Identical auditor with Claude Code tool names
 ├── skills/
 │   ├── commit-push-pr/
 │   │   ├── SKILL.md                 # The PR loop: check, open, wait for CI's review, bounded fixes, hard stops
@@ -627,10 +675,10 @@ restarting toward `1.0.0`.
   (`agentic-loop-toolkit:` vs `claude-code-toolkit:`), so mismatched versions
   or PRs spanning the rename will not see earlier review state or private
   reports.
-- **Removed from 4.0.0:** `code-reviewer`, `pr-description`, and commit mode
-  are gone (use `/code-review` and `/security-review`, the repo's PR template,
-  and the repo's own commit rules), and the test command comes from `AGENTS.md`
-  or `CLAUDE.md`, not a `qa` skill.
+- **Removed from 4.0.0:** `code-reviewer`, `pr-description`, `commit-message`,
+  and commit mode are gone (use `/code-review` and `/security-review`, the
+  repo's PR template, and the repo's own commit rules), and the test command
+  comes from `AGENTS.md` or `CLAUDE.md`, not a `qa` skill.
 - **Workflow and setup:** CI's `review` check (`templates/ci.yml`) is the
   single PR gate, `agent-sync` replaced `claude-sync`, and `AGENTS.md` with
   `.agents/rules/` is the source of truth for multi-agent repos (see
@@ -642,8 +690,8 @@ restarting toward `1.0.0`.
 
 Releasing a new version:
 
-1. Bump `version` in `.claude-plugin/plugin.json` **and**
-   `.claude-plugin/marketplace.json`
+1. Bump `version` in `.claude-plugin/plugin.json`,
+   `.claude-plugin/marketplace.json`, **and** `.antigravity-plugin/plugin.json`
 2. Open the bump as its own PR to `main`. The maintainer merges it once CI
    passes, never an agent (`main` takes no direct pushes). The marketplace serves the plugin from the GitHub
    repo, so changes that aren't merged are never picked up
@@ -668,3 +716,10 @@ Or from inside Claude Code:
 
 If installed via marketplace with auto-update enabled, Claude Code pulls
 new versions on startup.
+
+In Google Antigravity, reinstall from GitHub to pick up a new version:
+
+```bash
+agy plugin uninstall agentic-loop-toolkit
+agy plugin install https://github.com/rsurasin/agentic-loop-toolkit
+```
