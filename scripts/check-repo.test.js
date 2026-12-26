@@ -743,11 +743,84 @@ test('checkComponentFrontmatter: enforces agent model rule and per-harness parit
     );
     write(
       'agents/claude/extra.md',
-      '---\nname: extra\ndescription: Extra agent.\n---\n\n# Extra\n'
+      '---\nname: extra\ndescription: Extra agent.\ntools:\n  - Read\n---\n\n# Extra\n'
     );
     res = checkComponentFrontmatter(dir);
     assert.equal(res.ok, false);
     assert.ok(res.errors.some((e) => /agents\/claude\/extra\.md: no matching agents\/extra\.md/.test(e)));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('checkComponentFrontmatter: validates agent tools: lists (non-empty, disjoint, lowercase in agents/*.md)', () => {
+  const { dir, write } = createValidFixtureRepo();
+  try {
+    // 1. Capital-letter tool name added to agents/*.md (e.g. Claude's Read)
+    write(
+      'agents/agent-sync.md',
+      '---\nname: agent-sync\ndescription: Audits instruction files.\ntools:\n  - read_file\n  - Read\n---\n\n# Agent Sync\n'
+    );
+    let res = checkComponentFrontmatter(dir);
+    assert.equal(res.ok, false);
+    assert.ok(
+      res.errors.some((e) =>
+        /agents\/agent-sync\.md: frontmatter "tools" in agents\/\*\.md must not contain capital letters.*"Read"/.test(e)
+      )
+    );
+    assert.ok(
+      res.errors.some((e) =>
+        /agents\/agent-sync\.md and agents\/claude\/agent-sync\.md: frontmatter "tools" must not share tool names.*"Read"/.test(e)
+      )
+    );
+
+    // Capital-letter tool name in agents/*.md even when not present in Claude copy
+    write(
+      'agents/agent-sync.md',
+      '---\nname: agent-sync\ndescription: Audits instruction files.\ntools:\n  - read_file\n  - WebFetch\n---\n\n# Agent Sync\n'
+    );
+    res = checkComponentFrontmatter(dir);
+    assert.equal(res.ok, false);
+    assert.ok(
+      res.errors.some((e) =>
+        /agents\/agent-sync\.md: frontmatter "tools" in agents\/\*\.md must not contain capital letters.*"WebFetch"/.test(e)
+      )
+    );
+
+    // 2. tools: removed from agents/agent-sync.md (and empty list in Claude copy)
+    write(
+      'agents/agent-sync.md',
+      '---\nname: agent-sync\ndescription: Audits instruction files.\n---\n\n# Agent Sync\n'
+    );
+    write(
+      'agents/claude/agent-sync.md',
+      '---\nname: agent-sync\ndescription: Audits instruction files.\ntools: []\n---\n\n# Agent Sync\n'
+    );
+    res = checkComponentFrontmatter(dir);
+    assert.equal(res.ok, false);
+    assert.ok(
+      res.errors.some((e) =>
+        /agents\/agent-sync\.md: frontmatter "tools" must be a non-empty list/.test(e)
+      )
+    );
+    assert.ok(
+      res.errors.some((e) =>
+        /agents\/claude\/agent-sync\.md: frontmatter "tools" must be a non-empty list/.test(e)
+      )
+    );
+
+    // 3. agents/agent-sync.md copied over agents/claude/agent-sync.md (shared tool names)
+    const agyCopy =
+      '---\nname: agent-sync\ndescription: Audits instruction files.\ntools:\n  - read_file\n---\n\n# Agent Sync\n';
+    write('agents/agent-sync.md', agyCopy);
+    write('agents/claude/agent-sync.md', agyCopy);
+    res = checkComponentFrontmatter(dir);
+    assert.equal(res.ok, false);
+    assert.ok(
+      res.errors.some((e) =>
+        /agents\/agent-sync\.md and agents\/claude\/agent-sync\.md: frontmatter "tools" must not share tool names.*"read_file"/.test(e)
+      )
+    );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -1076,7 +1076,7 @@ function deepEqual(a, b) {
   return true;
 }
 
-function validateAgentFile(repoRoot, rel, expectedName, errors) {
+function validateAgentFile(repoRoot, rel, expectedName, errors, opts = {}) {
   const content = fs.readFileSync(path.join(repoRoot, rel), 'utf8');
   const fm = parseFrontmatter(content);
   if (!fm.ok) {
@@ -1098,12 +1098,27 @@ function validateAgentFile(repoRoot, rel, expectedName, errors) {
       `${rel}: frontmatter "model" must be omitted or "inherit" (found ${JSON.stringify(fm.data.model)})`
     );
   }
+  const tools = fm.data.tools;
+  if (
+    !Array.isArray(tools) ||
+    tools.length === 0 ||
+    tools.some((t) => typeof t !== 'string' || !t.trim())
+  ) {
+    errors.push(`${rel}: frontmatter "tools" must be a non-empty list of tool names`);
+  } else if (opts.disallowUppercaseTools) {
+    const uppercase = tools.filter((t) => /[A-Z]/.test(t));
+    if (uppercase.length > 0) {
+      errors.push(
+        `${rel}: frontmatter "tools" in agents/*.md must not contain capital letters (found ${uppercase.map((t) => JSON.stringify(t)).join(', ')})`
+      );
+    }
+  }
   return fm;
 }
 
 /**
  * 2. Check YAML frontmatter for every agents/*.md, agents/claude/*.md (and
- *    their parity outside tools:), and skills/<name>/SKILL.md.
+ *    their parity outside tools:, plus tools: rules), and skills/<name>/SKILL.md.
  */
 function checkComponentFrontmatter(repoRoot) {
   const errors = [];
@@ -1116,7 +1131,9 @@ function checkComponentFrontmatter(repoRoot) {
   } else {
     const primaryFm = new Map();
     for (const agentName of agents) {
-      const fm = validateAgentFile(repoRoot, `agents/${agentName}.md`, agentName, errors);
+      const fm = validateAgentFile(repoRoot, `agents/${agentName}.md`, agentName, errors, {
+        disallowUppercaseTools: true,
+      });
       if (fm) primaryFm.set(agentName, fm);
     }
 
@@ -1134,6 +1151,18 @@ function checkComponentFrontmatter(repoRoot) {
         }
         const fm = primaryFm.get(agentName);
         if (!fm || !claudeFm) continue;
+
+        if (Array.isArray(fm.data.tools) && Array.isArray(claudeFm.data.tools)) {
+          const primaryTools = new Set(
+            fm.data.tools.filter((t) => typeof t === 'string' && t.trim())
+          );
+          const shared = [...new Set(claudeFm.data.tools.filter((t) => primaryTools.has(t)))];
+          if (shared.length > 0) {
+            errors.push(
+              `agents/${agentName}.md and ${claudeRel}: frontmatter "tools" must not share tool names (shared: ${shared.map((t) => JSON.stringify(t)).join(', ')})`
+            );
+          }
+        }
 
         const keys = new Set([...Object.keys(fm.data), ...Object.keys(claudeFm.data)]);
         keys.delete('tools');
@@ -1645,7 +1674,7 @@ function printHelp() {
 
 Checks:
   1. manifests      .claude-plugin/plugin.json, marketplace.json & .antigravity-plugin/plugin.json sync, source "./", Claude agents pointer
-  2. components     YAML frontmatter (name, description, model), agent parity outside tools:, & name-path parity
+  2. components     YAML frontmatter (name, description, model, tools), agent parity, & name-path parity
   3. evals          prompt.md & graders/*.md frontmatter + evals/README.md table parity
   4. readme         README.md Agents/Skills tables, counts, and Directory Structure tree parity
 `);
