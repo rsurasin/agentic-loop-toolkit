@@ -102,8 +102,9 @@ be invoked, read its `SKILL.md` and follow it).
 
 **With no accepted plan, a best-judgment run** makes one after step 1: create the
 task folder, write `plan.md`, run `review-plan` on it and follow its verdict. If
-no approach survives the review, stop and report. Otherwise the plan counts as
-accepted: note in the Session Log that the user hasn't seen it.
+the review can't run here, or no approach survives it, the plan isn't accepted:
+stop and report. Otherwise it counts as accepted: note in the Session Log that
+the user hasn't seen it.
 
 1. **Check the base, once:** create the work branch from the freshly fetched
    base branch and run the repo's check command (from `AGENTS.md` or
