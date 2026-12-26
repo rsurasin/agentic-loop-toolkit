@@ -813,61 +813,34 @@ function parseFrontmatter(content) {
   return { ok: true, data: parsed.value, body: lines.slice(closeIdx + 1).join('\n') };
 }
 
+function readJsonObject(repoRoot, rel, errors) {
+  const fullPath = path.join(repoRoot, rel);
+  if (!fs.existsSync(fullPath)) {
+    errors.push(`${rel}: file not found`);
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(fullPath, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      errors.push(`${rel}: top-level JSON value must be an object`);
+      return null;
+    }
+    return parsed;
+  } catch (err) {
+    errors.push(`${rel}: invalid JSON (${err.message})`);
+    return null;
+  }
+}
+
 /**
  * 1. Check .claude-plugin/plugin.json, .claude-plugin/marketplace.json, and
  *    .antigravity-plugin/plugin.json.
  */
 function checkManifests(repoRoot) {
   const errors = [];
-  const pluginPath = path.join(repoRoot, '.claude-plugin', 'plugin.json');
-  const marketplacePath = path.join(repoRoot, '.claude-plugin', 'marketplace.json');
-  const agyPluginPath = path.join(repoRoot, '.antigravity-plugin', 'plugin.json');
-
-  let plugin = null;
-  let marketplace = null;
-  let agyPlugin = null;
-
-  if (!fs.existsSync(pluginPath)) {
-    errors.push('.claude-plugin/plugin.json: file not found');
-  } else {
-    try {
-      plugin = JSON.parse(fs.readFileSync(pluginPath, 'utf8'));
-      if (!plugin || typeof plugin !== 'object' || Array.isArray(plugin)) {
-        errors.push('.claude-plugin/plugin.json: top-level JSON value must be an object');
-        plugin = null;
-      }
-    } catch (err) {
-      errors.push(`.claude-plugin/plugin.json: invalid JSON (${err.message})`);
-    }
-  }
-
-  if (!fs.existsSync(marketplacePath)) {
-    errors.push('.claude-plugin/marketplace.json: file not found');
-  } else {
-    try {
-      marketplace = JSON.parse(fs.readFileSync(marketplacePath, 'utf8'));
-      if (!marketplace || typeof marketplace !== 'object' || Array.isArray(marketplace)) {
-        errors.push('.claude-plugin/marketplace.json: top-level JSON value must be an object');
-        marketplace = null;
-      }
-    } catch (err) {
-      errors.push(`.claude-plugin/marketplace.json: invalid JSON (${err.message})`);
-    }
-  }
-
-  if (!fs.existsSync(agyPluginPath)) {
-    errors.push('.antigravity-plugin/plugin.json: file not found');
-  } else {
-    try {
-      agyPlugin = JSON.parse(fs.readFileSync(agyPluginPath, 'utf8'));
-      if (!agyPlugin || typeof agyPlugin !== 'object' || Array.isArray(agyPlugin)) {
-        errors.push('.antigravity-plugin/plugin.json: top-level JSON value must be an object');
-        agyPlugin = null;
-      }
-    } catch (err) {
-      errors.push(`.antigravity-plugin/plugin.json: invalid JSON (${err.message})`);
-    }
-  }
+  const plugin = readJsonObject(repoRoot, '.claude-plugin/plugin.json', errors);
+  const marketplace = readJsonObject(repoRoot, '.claude-plugin/marketplace.json', errors);
+  const agyPlugin = readJsonObject(repoRoot, '.antigravity-plugin/plugin.json', errors);
 
   if (plugin) {
     if (typeof plugin.name !== 'string' || !plugin.name.trim()) {
