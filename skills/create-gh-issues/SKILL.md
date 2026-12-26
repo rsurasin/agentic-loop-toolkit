@@ -84,7 +84,9 @@ select(.pull_request | not) | {number, state, title}'`.
    labels, one-line summary and draft file. Below it, list the updates to
    existing issues with their draft files, the labels that would have to be
    created, and what you dropped and why. Show the full text of a security issue,
-   and of anything that goes to a public repo. Then ask, and wait. The approval
+   and of anything that goes to a public repo. Then ask, and wait. A skipped
+   or unanswered question is never a yes: if the question comes back skipped,
+   file nothing, stop, and report it. The approval
    covers what you showed; show it again if you change more than the user asked
    for.
 7. **File** each approved issue with its own command, the waited-on one first:

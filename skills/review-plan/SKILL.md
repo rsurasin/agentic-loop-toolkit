@@ -17,7 +17,10 @@ Critique a plan before execution, while changing course is cheap.
 ## Independent Subagent Dispatch
 
 **Always spawn a fresh-context subagent** — never critique in the session that
-authored the plan (inherited assumptions blind self-review). Pass the plan
+authored the plan (inherited assumptions blind self-review). If this harness
+has no subagent tool, say that the independent plan review cannot run here and
+suggest starting a fresh session to run it — never critique the plan inline.
+Pass the plan
 (the active dev-tasks `plan.md` when there is one), pointers to project instruction/rule files (`AGENTS.md`/`CLAUDE.md`,
 `.agents/rules/`, `.claude/rules/`), and the critique instructions below. Relay
 its output to the user unfiltered.
