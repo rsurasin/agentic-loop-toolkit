@@ -17,6 +17,7 @@ row that matches needs its proof:
 | Changed | Proof |
 |---|---|
 | `skills/`, `agents/` | the eval cases that cover the changed behavior (`evals/README.md` lists what each case asserts) |
+| `.claude-plugin/`, `.antigravity-plugin/`, `agents/` | `claude plugin validate .` and `agy plugin validate .` (without `--strict`, which fails on the root `AGENTS.md`). Neither starts an agent, and the evals load only `agents/claude/`: a changed `tools:` list in `agents/agent-sync.md` also needs one `agent-sync` run in Antigravity, else `NOT RUN` |
 | `ci/scripts/` | the replay: `node --test ci/scripts/replay.test.js` |
 | `skills/commit-push-pr/scripts/pr-loop.js` | the `pr-loop-*` eval cases, and `pr-loop.js wait` against a real merged PR (it only reads) |
 | `ci/replay/fake-gh.js`, `ci/replay/build-shop.js` | every eval case with a `shop.json` (`ls evals/*/shop.json`) that uses what changed, the `dev-tasks-*` and `release-mode-*` ones too |
