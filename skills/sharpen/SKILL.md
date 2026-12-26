@@ -35,7 +35,9 @@ Batch multiple observations into one concise proposal:
 Apply to the harness? (yes / edit / no)
 ```
 
-If declined, drop it and do not re-propose in the same session. If approved
+If declined, drop it and do not re-propose in the same session. A skipped or
+unanswered question is never a yes: if the question comes back skipped, edit
+nothing, stop, and report it. If approved
 but a deny rule or permission setting blocks the write (a repo may deny edits
 to `.claude/settings*.json` or hook scripts), stop and give the user the exact
 diff to apply; never route around the block with Bash or another tool.
@@ -44,23 +46,23 @@ diff to apply; never route around the block with Bash or another tool.
 
 - **Prefer enforceable guards over prose:** a never or always in an
   instruction file is still up to the model. Pick the guard by asking "if
-  Claude gets this wrong once, can you take it back?"
+  the agent gets this wrong once, can you take it back?"
   - No (discarded uncommitted work, a merge, a publish, a secret read into the
-    transcript): a deny rule in `.claude/settings.json` `permissions.deny`,
-    which rejects the call before it runs.
+    transcript): a pre-execution deny rule that rejects the call before it runs
+    (for example, `.claude/settings.json` `permissions.deny` in Claude Code).
   - Yes, but it has to hold every time: a test or lint rule for a code
     pattern, a CI check for anything that must pass before merge however the
-    session was set up, or a hook for a step every session takes (such as a
-    `Stop` hook that runs the checks).
+    session was set up, or a lifecycle hook for a step every session takes (for
+    example, a Claude Code `Stop` hook that runs the checks).
   - Yes, and it needs judgment: prose.
 
   A deny rule counts in every session, so a rule that holds for one skill or
   subagent only stays prose in that skill. Beside a deny rule, hook, or CI
   check, keep one plain sentence in the instruction file saying what and why,
-  because other harnesses and Project threads don't load
-  `.claude/settings.json`. Keep prose ≤3 lines stating what NOT to do, what TO
-  do, and why (longer domain rules go in a rules file). Check for existing or
-  contradicting rules first.
+  because other harnesses and Project threads don't load one harness's settings
+  file (such as `.claude/settings.json`). Keep prose ≤3 lines stating what NOT
+  to do, what TO do, and why (longer domain rules go in a rules file). Check for
+  existing or contradicting rules first.
 - **Prune & unhobble:** when a rule is stale, overly prescriptive, or hurts
   frontier models without catching real bugs, propose deleting or slimming it
   (suggest `/doctor prompt-audit` for a full harness audit).

@@ -4,10 +4,10 @@ Guidance for coding agents working in this repository.
 
 ## What This Repo Is
 
-A Claude Code plugin distributed via its own marketplace (this GitHub repo).
-It ships minimal markdown component definitions, two JSON manifests, and
-zero-dependency Node.js helper scripts (`skills/<name>/scripts/*.js`) for
-deterministic validation. There is no build step; verify changes with:
+A plugin for Claude Code and Google Antigravity, distributed from this GitHub
+repo. It ships markdown components, three JSON manifests (two in
+`.claude-plugin/`, one in `.antigravity-plugin/`), and zero-dependency Node.js
+validation scripts. There is no build step; verify changes with:
 
 ```bash
 node scripts/check-repo.js && node --test 'skills/*/scripts/*.test.js' 'scripts/*.test.js' 'ci/scripts/*.test.js'
@@ -26,14 +26,14 @@ the ruleset on `main` is what blocks a direct or forced push there.
 
 ## Structure
 
-- `agents/agent-sync.md` — the only agent: a cross-harness instruction file
-  auditor with rule-pruning checks.
+- `agents/agent-sync.md` (Antigravity) and `agents/claude/agent-sync.md` (Claude
+  Code) — the only agent, an instruction file auditor. Antigravity rejects Claude
+  Code's tool names, so edit both copies alike: only `tools:` may differ.
 - `skills/<name>/SKILL.md` (5) — `commit-push-pr` (+ `release-mode.md`),
-  `dev-tasks`, `sharpen`, `review-plan`, and `create-gh-issues`. Phrase argument handling in prose
-  ("if the user provided X") rather than with `$ARGUMENTS` placeholders: those
-  are Claude Code-only, and the same skills run in Antigravity and pi.
-- `skills/<name>/scripts/*.js` — zero-dependency CommonJS validators +
-  `node:test` suites (`*.test.js`):
+  `dev-tasks`, `sharpen`, `review-plan`, and `create-gh-issues`. Phrase argument
+  handling in prose ("if the user provided X"), not with `$ARGUMENTS`: that is
+  Claude Code-only, and the same skills run in Antigravity and pi.
+- `skills/<name>/scripts/*.js` — CommonJS validators + `*.test.js` suites:
   - `skills/commit-push-pr/scripts/pr-loop.js` (the PR loop's steps; its header
     says what it may call, trust and write)
   - `skills/dev-tasks/scripts/dev-tasks.js`
@@ -43,10 +43,10 @@ the ruleset on `main` is what blocks a direct or forced push there.
   use this toolkit. Read `ci/AGENTS.md` before changing `ci/`, `templates/`,
   `skills/commit-push-pr/`, `.github/workflows/` or `.github/dependabot.yml`, or
   handling a Dependabot PR: it has the design decisions that govern them.
-- `.claude/skills/verify/` — how to prove a change to this repo works, by
-  what it touches. Run it before opening or updating a PR here.
-- `scripts/check-repo.js` — checks the manifests, component and eval
-  frontmatter, and that `README.md` lists every agent and skill (nothing else in
+- `.agents/skills/verify/` (`.claude/skills` is a link to `.agents/skills`) — how
+  to prove a change here works. Run it before opening or updating a PR.
+- `scripts/check-repo.js` — checks the manifests, frontmatter, that the two agent
+  copies match, and that `README.md` lists every agent and skill (nothing else in
   its tree) and `evals/README.md` every eval case. Update `docs/agentic-loop.html`
   by hand when changing workflow, risk rubric, fix-loop bounds, or hard stops.
 - `.github/workflows/ci.yml` — the required `check`, `pr-body` and `review`
@@ -99,9 +99,9 @@ What differs:
   report; scripts check it, grade the round, compute the risk and write the
   comments. Never parse model-written markdown, and never write or edit a
   report from the authoring session. The full decision is in `ci/AGENTS.md`.
-- **No generic test/verify agents.** Consuming repos define their own
-  `.claude/` qa/verify skills or documented test commands; missing ones record
-  `NOT RUN` and raise PR risk.
+- **No generic test/verify agents.** Consuming repos define their own qa/verify
+  skills (`.agents/skills/` or `.claude/skills/`) or documented test commands;
+  missing ones record `NOT RUN` and raise PR risk.
 - **Gates run once at the PR boundary, in CI, not per commit.**
   `commit-push-pr` runs the repo's own check and verify skill, opens the PR,
   and waits: the required `check` and `review` jobs are the gate, the same
@@ -175,7 +175,7 @@ are withheld everywhere.
 
 ## Working Tree vs Installed Plugin
 
-The installed plugin serves from `~/.claude/plugins/` (pulled from GitHub).
+Installed copies are in `~/.claude/plugins/` and `~/.gemini/config/plugins/`.
 Local edits don't reach live sessions until committed, pushed, and updated.
 
 ## Behavioral Evals (`evals/`)
@@ -194,6 +194,6 @@ TMPDIR=$HOME/.cache/eval-tmp claude plugin eval . --case <case> --runs 1 --ablat
 
 ## Releasing a New Version
 
-Follow the README's "Updating" steps. Bump `version` in **both**
-`.claude-plugin/` manifests (major bump for removed or renamed components) in its
-own PR to `main`. The maintainer merges it once CI passes, never you.
+Follow the README's "Updating" steps. Bump `version` in **all three** manifests
+(major bump for removed or renamed components) in its own PR to `main`. The
+maintainer merges it once CI passes, never you.

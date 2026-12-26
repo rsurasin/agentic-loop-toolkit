@@ -3,6 +3,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { isDeepStrictEqual } = require('node:util');
 
 const IGNORED_EVAL_DIRS = new Set(['results']);
 
@@ -812,44 +813,34 @@ function parseFrontmatter(content) {
   return { ok: true, data: parsed.value, body: lines.slice(closeIdx + 1).join('\n') };
 }
 
+function readJsonObject(repoRoot, rel, errors) {
+  const fullPath = path.join(repoRoot, rel);
+  if (!fs.existsSync(fullPath)) {
+    errors.push(`${rel}: file not found`);
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(fullPath, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      errors.push(`${rel}: top-level JSON value must be an object`);
+      return null;
+    }
+    return parsed;
+  } catch (err) {
+    errors.push(`${rel}: invalid JSON (${err.message})`);
+    return null;
+  }
+}
+
 /**
- * 1. Check .claude-plugin/plugin.json and .claude-plugin/marketplace.json.
+ * 1. Check .claude-plugin/plugin.json, .claude-plugin/marketplace.json, and
+ *    .antigravity-plugin/plugin.json.
  */
 function checkManifests(repoRoot) {
   const errors = [];
-  const pluginPath = path.join(repoRoot, '.claude-plugin', 'plugin.json');
-  const marketplacePath = path.join(repoRoot, '.claude-plugin', 'marketplace.json');
-
-  let plugin = null;
-  let marketplace = null;
-
-  if (!fs.existsSync(pluginPath)) {
-    errors.push('.claude-plugin/plugin.json: file not found');
-  } else {
-    try {
-      plugin = JSON.parse(fs.readFileSync(pluginPath, 'utf8'));
-      if (!plugin || typeof plugin !== 'object' || Array.isArray(plugin)) {
-        errors.push('.claude-plugin/plugin.json: top-level JSON value must be an object');
-        plugin = null;
-      }
-    } catch (err) {
-      errors.push(`.claude-plugin/plugin.json: invalid JSON (${err.message})`);
-    }
-  }
-
-  if (!fs.existsSync(marketplacePath)) {
-    errors.push('.claude-plugin/marketplace.json: file not found');
-  } else {
-    try {
-      marketplace = JSON.parse(fs.readFileSync(marketplacePath, 'utf8'));
-      if (!marketplace || typeof marketplace !== 'object' || Array.isArray(marketplace)) {
-        errors.push('.claude-plugin/marketplace.json: top-level JSON value must be an object');
-        marketplace = null;
-      }
-    } catch (err) {
-      errors.push(`.claude-plugin/marketplace.json: invalid JSON (${err.message})`);
-    }
-  }
+  const plugin = readJsonObject(repoRoot, '.claude-plugin/plugin.json', errors);
+  const marketplace = readJsonObject(repoRoot, '.claude-plugin/marketplace.json', errors);
+  const agyPlugin = readJsonObject(repoRoot, '.antigravity-plugin/plugin.json', errors);
 
   if (plugin) {
     if (typeof plugin.name !== 'string' || !plugin.name.trim()) {
@@ -857,6 +848,67 @@ function checkManifests(repoRoot) {
     }
     if (typeof plugin.version !== 'string' || !plugin.version.trim()) {
       errors.push('.claude-plugin/plugin.json: missing non-empty "version" field');
+    }
+
+    const { agents } = listRepoComponents(repoRoot);
+    if (agents !== null && agents.length > 0) {
+      const expectedAgents = agents.map((a) => `./agents/claude/${a}.md`);
+      if (!Array.isArray(plugin.agents)) {
+        errors.push(
+          `.claude-plugin/plugin.json: "agents" must be an array pointing to ${JSON.stringify(expectedAgents)}`
+        );
+      } else {
+        const seen = new Set();
+        const expectedSet = new Set(expectedAgents);
+        for (const entry of plugin.agents) {
+          if (typeof entry !== 'string' || !entry.trim()) {
+            errors.push('.claude-plugin/plugin.json: "agents" entries must be non-empty strings');
+            continue;
+          }
+          if (seen.has(entry)) {
+            errors.push(`.claude-plugin/plugin.json: duplicate "agents" entry "${entry}"`);
+            continue;
+          }
+          seen.add(entry);
+          if (!expectedSet.has(entry)) {
+            errors.push(
+              `.claude-plugin/plugin.json: unexpected "agents" entry "${entry}" (expected ./agents/claude/<name>.md matching agents/*.md)`
+            );
+          }
+        }
+        for (const exp of expectedAgents) {
+          if (!seen.has(exp)) {
+            errors.push(`.claude-plugin/plugin.json: "agents" is missing "${exp}"`);
+          }
+        }
+      }
+    }
+  }
+
+  if (agyPlugin) {
+    if (typeof agyPlugin.name !== 'string' || !agyPlugin.name.trim()) {
+      errors.push('.antigravity-plugin/plugin.json: missing non-empty "name" field');
+    } else if (
+      plugin &&
+      typeof plugin.name === 'string' &&
+      plugin.name.trim() &&
+      agyPlugin.name !== plugin.name
+    ) {
+      errors.push(
+        `.antigravity-plugin/plugin.json: name "${agyPlugin.name}" does not match .claude-plugin/plugin.json name "${plugin.name}"`
+      );
+    }
+    if (typeof agyPlugin.version !== 'string' || !agyPlugin.version.trim()) {
+      errors.push('.antigravity-plugin/plugin.json: missing non-empty "version" field');
+    } else if (
+      plugin &&
+      typeof plugin.version === 'string' &&
+      plugin.version.trim() &&
+      agyPlugin.version !== plugin.version
+    ) {
+      errors.push(
+        `.antigravity-plugin/plugin.json: version "${agyPlugin.version}" does not match .claude-plugin/plugin.json version "${plugin.version}"`
+      );
     }
   }
 
@@ -934,22 +986,32 @@ function checkManifests(repoRoot) {
     ok: errors.length === 0,
     errors,
     summary:
-      errors.length === 0 && plugin && matchedPlugin
-        ? `v${plugin.version} (source: "${matchedPlugin.source}")`
+      errors.length === 0 && plugin && matchedPlugin && agyPlugin
+        ? `v${plugin.version} (3 manifests, source: "${matchedPlugin.source}")`
         : null,
   };
 }
 
 /**
- * List actual agent names from agents/*.md and skill names from skills/<name>/.
+ * List actual agent names from agents/*.md, Claude counterparts from
+ * agents/claude/*.md, and skill names from skills/<name>/.
  */
 function listRepoComponents(repoRoot) {
   const agentsDir = path.join(repoRoot, 'agents');
+  const claudeAgentsDir = path.join(agentsDir, 'claude');
   const skillsDir = path.join(repoRoot, 'skills');
 
   const agents = fs.existsSync(agentsDir)
     ? fs
         .readdirSync(agentsDir, { withFileTypes: true })
+        .filter((e) => e.isFile() && e.name.endsWith('.md'))
+        .map((e) => e.name.slice(0, -3))
+        .sort()
+    : null;
+
+  const claudeAgents = fs.existsSync(claudeAgentsDir)
+    ? fs
+        .readdirSync(claudeAgentsDir, { withFileTypes: true })
         .filter((e) => e.isFile() && e.name.endsWith('.md'))
         .map((e) => e.name.slice(0, -3))
         .sort()
@@ -963,38 +1025,125 @@ function listRepoComponents(repoRoot) {
         .sort()
     : null;
 
-  return { agents, skills };
+  return { agents, claudeAgents, skills };
+}
+
+function validateAgentFile(repoRoot, rel, expectedName, errors, opts = {}) {
+  const content = fs.readFileSync(path.join(repoRoot, rel), 'utf8');
+  const fm = parseFrontmatter(content);
+  if (!fm.ok) {
+    errors.push(`${rel}: ${fm.error}`);
+    return null;
+  }
+  if (typeof fm.data.name !== 'string' || !fm.data.name.trim()) {
+    errors.push(`${rel}: frontmatter missing non-empty "name"`);
+  } else if (fm.data.name !== expectedName) {
+    errors.push(
+      `${rel}: frontmatter name "${fm.data.name}" does not match filename "${expectedName}"`
+    );
+  }
+  if (typeof fm.data.description !== 'string' || !fm.data.description.trim()) {
+    errors.push(`${rel}: frontmatter missing non-empty "description"`);
+  }
+  if (Object.prototype.hasOwnProperty.call(fm.data, 'model') && fm.data.model !== 'inherit') {
+    errors.push(
+      `${rel}: frontmatter "model" must be omitted or "inherit" (found ${JSON.stringify(fm.data.model)})`
+    );
+  }
+  const tools = fm.data.tools;
+  if (
+    !Array.isArray(tools) ||
+    tools.length === 0 ||
+    tools.some((t) => typeof t !== 'string' || !t.trim())
+  ) {
+    errors.push(`${rel}: frontmatter "tools" must be a non-empty list of tool names`);
+  } else if (opts.disallowUppercaseTools) {
+    const uppercase = tools.filter((t) => /[A-Z]/.test(t));
+    if (uppercase.length > 0) {
+      errors.push(
+        `${rel}: frontmatter "tools" in agents/*.md must not contain capital letters (found ${uppercase.map((t) => JSON.stringify(t)).join(', ')})`
+      );
+    }
+  }
+  return fm;
 }
 
 /**
- * 2. Check YAML frontmatter for every agents/*.md and skills/<name>/SKILL.md.
+ * 2. Check YAML frontmatter for every agents/*.md, agents/claude/*.md (and
+ *    their parity outside tools:, plus tools: rules), and skills/<name>/SKILL.md.
  */
 function checkComponentFrontmatter(repoRoot) {
   const errors = [];
-  const { agents, skills } = listRepoComponents(repoRoot);
+  const { agents, claudeAgents, skills } = listRepoComponents(repoRoot);
 
   if (agents === null) {
     errors.push('agents/: directory not found');
   } else if (agents.length === 0) {
     errors.push('agents/: no agent .md files found');
   } else {
+    const primaryFm = new Map();
     for (const agentName of agents) {
-      const rel = `agents/${agentName}.md`;
-      const content = fs.readFileSync(path.join(repoRoot, rel), 'utf8');
-      const fm = parseFrontmatter(content);
-      if (!fm.ok) {
-        errors.push(`${rel}: ${fm.error}`);
-        continue;
+      const fm = validateAgentFile(repoRoot, `agents/${agentName}.md`, agentName, errors, {
+        disallowUppercaseTools: true,
+      });
+      if (fm) primaryFm.set(agentName, fm);
+    }
+
+    if (claudeAgents === null) {
+      errors.push('agents/claude/: directory not found');
+    } else {
+      const claudeSet = new Set(claudeAgents);
+      const primarySet = new Set(agents);
+      for (const agentName of claudeAgents) {
+        const claudeRel = `agents/claude/${agentName}.md`;
+        const claudeFm = validateAgentFile(repoRoot, claudeRel, agentName, errors);
+        if (!primarySet.has(agentName)) {
+          errors.push(`${claudeRel}: no matching agents/${agentName}.md`);
+          continue;
+        }
+        const fm = primaryFm.get(agentName);
+        if (!fm || !claudeFm) continue;
+
+        if (Array.isArray(fm.data.tools) && Array.isArray(claudeFm.data.tools)) {
+          const primaryTools = new Set(
+            fm.data.tools.filter((t) => typeof t === 'string' && t.trim())
+          );
+          const shared = [...new Set(claudeFm.data.tools.filter((t) => primaryTools.has(t)))];
+          if (shared.length > 0) {
+            errors.push(
+              `agents/${agentName}.md and ${claudeRel}: frontmatter "tools" must not share tool names (shared: ${shared.map((t) => JSON.stringify(t)).join(', ')})`
+            );
+          }
+        }
+
+        const keys = new Set([...Object.keys(fm.data), ...Object.keys(claudeFm.data)]);
+        keys.delete('tools');
+        for (const key of [...keys].sort()) {
+          const inPrimary = Object.prototype.hasOwnProperty.call(fm.data, key);
+          const inClaude = Object.prototype.hasOwnProperty.call(claudeFm.data, key);
+          if (!inPrimary || !inClaude) {
+            const onlyIn = inPrimary ? `agents/${agentName}.md` : claudeRel;
+            errors.push(
+              `agents/${agentName}.md and ${claudeRel}: frontmatter key "${key}" appears only in ${onlyIn}`
+            );
+          } else if (!isDeepStrictEqual(fm.data[key], claudeFm.data[key])) {
+            errors.push(
+              `agents/${agentName}.md and ${claudeRel}: frontmatter key "${key}" differs (files may differ only in "tools")`
+            );
+          }
+        }
+        if (fm.body !== claudeFm.body) {
+          errors.push(
+            `agents/${agentName}.md and ${claudeRel}: body differs (files may differ only in "tools")`
+          );
+        }
       }
-      if (typeof fm.data.name !== 'string' || !fm.data.name.trim()) {
-        errors.push(`${rel}: frontmatter missing non-empty "name"`);
-      } else if (fm.data.name !== agentName) {
-        errors.push(
-          `${rel}: frontmatter name "${fm.data.name}" does not match filename "${agentName}"`
-        );
-      }
-      if (typeof fm.data.description !== 'string' || !fm.data.description.trim()) {
-        errors.push(`${rel}: frontmatter missing non-empty "description"`);
+      for (const agentName of agents) {
+        if (!claudeSet.has(agentName)) {
+          errors.push(
+            `agents/claude/${agentName}.md: file not found (missing Claude counterpart for agents/${agentName}.md)`
+          );
+        }
       }
     }
   }
@@ -1232,12 +1381,15 @@ function extractFirstColumnBackticks(sectionLines) {
 }
 
 /**
- * Extract direct children of `agents/` and `skills/` from README's Directory Structure code block.
+ * Extract direct children of `agents/` (plus `agents/claude/*.md`) and
+ * `skills/` from README's Directory Structure code block.
  */
 function extractDirectoryTreeComponents(sectionLines) {
   let inFence = false;
   let currentTopDir = null;
+  let currentAgentsSubdir = null;
   const agents = [];
+  const claudeAgents = [];
   const skills = [];
   let foundFence = false;
 
@@ -1257,6 +1409,7 @@ function extractDirectoryTreeComponents(sectionLines) {
     const topMatch = line.match(/^(?:├──|└──)\s+([A-Za-z0-9_.-]+)(\/?)/);
     if (topMatch) {
       currentTopDir = topMatch[2] === '/' ? topMatch[1] : null;
+      currentAgentsSubdir = null;
       continue;
     }
 
@@ -1266,16 +1419,33 @@ function extractDirectoryTreeComponents(sectionLines) {
       if (childMatch) {
         const entryName = childMatch[1];
         const isDir = childMatch[2] === '/';
-        if (currentTopDir === 'agents' && !isDir && entryName.endsWith('.md')) {
-          agents.push(entryName.slice(0, -3));
+        if (currentTopDir === 'agents') {
+          if (!isDir && entryName.endsWith('.md')) {
+            agents.push(entryName.slice(0, -3));
+            currentAgentsSubdir = null;
+          } else if (isDir) {
+            currentAgentsSubdir = entryName;
+          } else {
+            currentAgentsSubdir = null;
+          }
         } else if (currentTopDir === 'skills' && isDir) {
           skills.push(entryName);
+        }
+        continue;
+      }
+
+      if (currentTopDir === 'agents' && currentAgentsSubdir === 'claude') {
+        const grandchildMatch = line.match(
+          /^(?:│ {3}| {4})(?:│ {3}| {4})(?:├──|└──)\s+([A-Za-z0-9_.-]+)(\/?)/
+        );
+        if (grandchildMatch && grandchildMatch[2] !== '/' && grandchildMatch[1].endsWith('.md')) {
+          claudeAgents.push(grandchildMatch[1].slice(0, -3));
         }
       }
     }
   }
 
-  return { foundFence, agents, skills };
+  return { foundFence, agents, claudeAgents, skills };
 }
 
 /**
@@ -1288,7 +1458,7 @@ function checkReadmeRoster(repoRoot) {
     return { ok: false, errors: ['README.md: file not found'], summary: null };
   }
 
-  const { agents, skills } = listRepoComponents(repoRoot);
+  const { agents, claudeAgents, skills } = listRepoComponents(repoRoot);
   if (agents === null || skills === null) {
     return {
       ok: false,
@@ -1383,6 +1553,23 @@ function checkReadmeRoster(repoRoot) {
         }
       }
 
+      if (claudeAgents !== null) {
+        const treeClaudeSet = new Set(tree.claudeAgents);
+        const actualClaudeSet = new Set(claudeAgents);
+        for (const a of claudeAgents) {
+          if (!treeClaudeSet.has(a)) {
+            errors.push(`README.md: Directory Structure tree is missing "agents/claude/${a}.md"`);
+          }
+        }
+        for (const a of tree.claudeAgents) {
+          if (!actualClaudeSet.has(a)) {
+            errors.push(
+              `README.md: Directory Structure tree lists unknown "agents/claude/${a}.md"`
+            );
+          }
+        }
+      }
+
       const treeSkillSet = new Set(tree.skills);
       const actualSkillSet = new Set(skills);
       for (const s of skills) {
@@ -1438,8 +1625,8 @@ function printHelp() {
   node scripts/check-repo.js [--repo <dir>] [--json] [--help]
 
 Checks:
-  1. manifests      .claude-plugin/plugin.json & marketplace.json JSON, version sync, source "./"
-  2. components     YAML frontmatter (name, description) & name-path parity for agents & skills
+  1. manifests      .claude-plugin/plugin.json, marketplace.json & .antigravity-plugin/plugin.json sync, source "./", Claude agents pointer
+  2. components     YAML frontmatter (name, description, model, tools), agent parity, & name-path parity
   3. evals          prompt.md & graders/*.md frontmatter + evals/README.md table parity
   4. readme         README.md Agents/Skills tables, counts, and Directory Structure tree parity
 `);

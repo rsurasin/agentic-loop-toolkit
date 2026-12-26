@@ -33,5 +33,6 @@ take back once it ships. The CI risk script reads the backticked patterns
 below (`ci/scripts/risk.js`).
 
 - `.claude-plugin/` (the published plugin and marketplace manifests)
+- `.antigravity-plugin/` (the published Antigravity plugin manifest)
 - `ci/` (the shared reviewer, its report format, and the risk and publish
   scripts every repo runs)
