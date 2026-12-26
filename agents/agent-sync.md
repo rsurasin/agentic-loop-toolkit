@@ -11,14 +11,12 @@ description: >
   approval of a correction. Applies factual corrections only with explicit
   approval; never modifies skills, agents, commands, decisions, workflow rules,
   or repo settings.
-model: opus
 tools:
-  - Read
-  - Grep
-  - Glob
-  - Bash
-  - Write
-  - Edit
+  - read_file
+  - write_file
+  - edit_file
+  - run_command
+  - manage_task
 ---
 
 # Agent Sync Agent

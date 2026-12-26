@@ -2,6 +2,9 @@
   "name": "agentic-loop-toolkit",
   "description": "Minimal, deterministic development agents and skills: a PR loop that waits for a CI review and fixes what it finds in bounded rounds, release PRs, cross-harness instruction auditing, plan review, gitignored dev-tasks, and bidirectional harness sharpening.",
   "version": "0.9.0",
+  "agents": [
+    "./agents/claude/agent-sync.md"
+  ],
   "author": {
     "name": "Rahul Surasinghe"
   },
