@@ -8,7 +8,7 @@ project type — Go, Python, Rust, TypeScript, Java, Ruby, C#, PHP, and more.
 
 ## What's Inside
 
-### Agents (1) — auto-dispatched by Claude based on your request
+### Agents (1) — auto-dispatched by the agent based on your request
 
 | Agent | What It Does |
 |-------|--------------|
@@ -19,7 +19,7 @@ project type — Go, Python, Rust, TypeScript, Java, Ruby, C#, PHP, and more.
 > (linked from `.claude/skills/`) or `.claude/skills/` directory instead. See
 > [Example qa and verify skills](#example-qa-and-verify-skills).
 
-### Skills (5) — auto-loaded by Claude when context matches
+### Skills (5) — auto-loaded by the agent when context matches
 
 | Skill | What It Does |
 |-------|--------------|
@@ -107,22 +107,40 @@ Install from GitHub:
 agy plugin install https://github.com/rsurasin/agentic-loop-toolkit
 ```
 
-For local development/testing from a checkout:
+For local development/testing from a checkout, export a clean copy first
+(installing or copying a working tree directly also copies gitignored files
+such as `.claude/dev/`; `git archive` leaves out uncommitted changes):
 
 ```bash
-agy plugin install /path/to/agentic-loop-toolkit
+mkdir -p /tmp/agentic-loop-toolkit
+git archive HEAD | tar -x -C /tmp/agentic-loop-toolkit
+agy plugin install /tmp/agentic-loop-toolkit
 ```
 
-To test in a single repo without installing globally, copy the plugin into
-`.agents/plugins/agentic-loop-toolkit/` and add `.agents/plugins/` to that
-repo's `.git/info/exclude`.
+To test in a single repo without installing globally, export the same way
+into `.agents/plugins/agentic-loop-toolkit/` and add `.agents/plugins/` to
+that repo's `.git/info/exclude`.
 
 ### Tested Coding Agents
 
-| Agent | Version Tested | Works | Known Differences / Limitations |
-|-------|----------------|-------|---------------------------------|
-| **Claude Code** | `2.1.357` | All 5 skills, `agent-sync` (`agents/claude/agent-sync.md`), `/simplify`, `/code-review`, `/security-review`, `/doctor prompt-audit`, hooks and deny rules | None |
-| **Google Antigravity** | `1.6.2` | All 5 skills, `agent-sync` (`agents/agent-sync.md`), subagent `review-plan`, background `pr-loop.js wait`, repo skills in `.agents/skills/` | No Claude-only built-in commands (`/simplify` falls back to a manual cleanup pass, `/security-review` falls back to a subagent diff review, `/doctor prompt-audit` is unavailable); `.claude/settings.json` hooks and deny rules don't load; nested `AGENTS.md` files are skipped; `.claude/skills/` isn't loaded directly (use `.agents/skills/` with `.claude/skills -> ../.agents/skills`); `agy -p` skips `ask_question` prompts (treated as headless/unattended); `agy plugin validate --strict` warns on root `AGENTS.md` (run without `--strict`) |
+| Agent | Version Tested | Works |
+|-------|----------------|-------|
+| **Claude Code** | `2.1.357` | All 5 skills, `agent-sync` (`agents/claude/agent-sync.md`), `/simplify`, `/code-review`, `/security-review`, `/doctor prompt-audit` |
+| **Google Antigravity** | `1.6.2` | All 5 skills, `agent-sync` (`agents/agent-sync.md`), subagent `review-plan`, background `pr-loop.js wait` (longest wait seen: about 2.5 minutes, of the 9 it can take), repo skills in `.agents/skills/` |
+
+Known Antigravity differences and limitations:
+
+- **Sandbox limits:** in Antigravity's standard sandbox, `.git` is read-only
+  and `gh` and git remotes don't work, so git writes and network commands need
+  approval to run outside it.
+- **Claude-only built-ins:** `/simplify` falls back to a manual cleanup pass,
+  `/security-review` falls back to a subagent diff review, and
+  `/doctor prompt-audit` is unavailable.
+- **Settings and rules:** `.claude/settings.json` hooks and deny rules don't
+  load, nested `AGENTS.md` files are skipped, and `.claude/skills/` isn't
+  loaded directly (use `.agents/skills/` with `.claude/skills -> ../.agents/skills`).
+- **Headless runs (`agy -p`):** `ask_question` prompts return skipped instead
+  of waiting, so `commit-push-pr` treats `agy -p` as headless/unattended.
 
 Gemini CLI (needs `.gemini/settings.json` for `AGENTS.md`) and pi are not
 tested here; neither is blocked, neither is promised.
@@ -378,14 +396,15 @@ for configuration details.
 
 ## Usage
 
-### Natural language — Claude routes automatically
+### Natural language — the agent routes automatically
 
 ```
 "update the agent instructions"  → agent-sync agent
 ```
 
-For "run the tests" or "verify the app works", define qa/verify skills in
-each repo's `.claude/` directory — see [Example qa and verify skills](#example-qa-and-verify-skills).
+For "run the tests" or "verify the app works", define a qa/verify skill in
+each repo's `.agents/skills/` (linked from `.claude/skills/`) or
+`.claude/skills/` directory instead — see [Example qa and verify skills](#example-qa-and-verify-skills).
 
 ### Skills activate automatically
 
