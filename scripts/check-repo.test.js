@@ -37,6 +37,7 @@ function createValidFixtureRepo() {
         name: 'demo-toolkit',
         description: 'Demo plugin',
         version: '1.2.3',
+        agents: ['./agents/claude/agent-sync.md', './agents/claude/code-reviewer.md'],
       },
       null,
       2
@@ -59,14 +60,35 @@ function createValidFixtureRepo() {
       2
     )
   );
+  write(
+    '.antigravity-plugin/plugin.json',
+    JSON.stringify(
+      {
+        name: 'demo-toolkit',
+        displayName: 'Demo Toolkit',
+        description: 'Demo plugin',
+        version: '1.2.3',
+      },
+      null,
+      2
+    )
+  );
 
   write(
     'agents/code-reviewer.md',
-    `---\nname: code-reviewer\ndescription: >\n  Reviews diffs.\nmodel: opus\ntools:\n  - Read\n  - Bash\n---\n\n# Code Reviewer\n`
+    `---\nname: code-reviewer\ndescription: >\n  Reviews diffs.\nmodel: inherit\ntools:\n  - read_file\n  - run_command\n---\n\n# Code Reviewer\n`
+  );
+  write(
+    'agents/claude/code-reviewer.md',
+    `---\nname: code-reviewer\ndescription: >\n  Reviews diffs.\nmodel: inherit\ntools:\n  - Read\n  - Bash\n---\n\n# Code Reviewer\n`
   );
   write(
     'agents/agent-sync.md',
-    `---\nname: agent-sync\ndescription: Audits instruction files.\n---\n\n# Agent Sync\n`
+    `---\nname: agent-sync\ndescription: Audits instruction files.\ntools:\n  - read_file\n---\n\n# Agent Sync\n`
+  );
+  write(
+    'agents/claude/agent-sync.md',
+    `---\nname: agent-sync\ndescription: Audits instruction files.\ntools:\n  - Read\n---\n\n# Agent Sync\n`
   );
 
   write(
@@ -104,7 +126,7 @@ function createValidFixtureRepo() {
 
   write(
     'README.md',
-    `# demo-toolkit\n\n## What's Inside\n\n### Agents (2)\n\n| Agent | What It Does |\n|-------|--------------|\n| \`code-reviewer\` | Reviews code |\n| \`agent-sync\` | Audits instruction files |\n\n### Skills (2)\n\n| Skill | What It Does |\n|-------|--------------|\n| \`pr-description\` | PR descriptions |\n| \`commit-message\` | Commit messages |\n\n## Directory Structure\n\n\`\`\`\ndemo-toolkit/\n├── .claude-plugin/\n│   ├── plugin.json\n│   └── marketplace.json\n├── agents/\n│   ├── code-reviewer.md\n│   └── agent-sync.md\n├── skills/\n│   ├── pr-description/\n│   │   └── SKILL.md\n│   └── commit-message/\n│       └── SKILL.md\n└── README.md\n\`\`\`\n`
+    `# demo-toolkit\n\n## What's Inside\n\n### Agents (2)\n\n| Agent | What It Does |\n|-------|--------------|\n| \`code-reviewer\` | Reviews code |\n| \`agent-sync\` | Audits instruction files |\n\n### Skills (2)\n\n| Skill | What It Does |\n|-------|--------------|\n| \`pr-description\` | PR descriptions |\n| \`commit-message\` | Commit messages |\n\n## Directory Structure\n\n\`\`\`\ndemo-toolkit/\n├── .antigravity-plugin/\n│   └── plugin.json\n├── .claude-plugin/\n│   ├── plugin.json\n│   └── marketplace.json\n├── agents/\n│   ├── code-reviewer.md\n│   ├── agent-sync.md\n│   └── claude/\n│       ├── code-reviewer.md\n│       └── agent-sync.md\n├── skills/\n│   ├── pr-description/\n│   │   └── SKILL.md\n│   └── commit-message/\n│       └── SKILL.md\n└── README.md\n\`\`\`\n`
   );
 
   return { dir, write };
@@ -561,7 +583,13 @@ test('checkManifests: catches invalid JSON, version drift, wrong source, and mis
     );
 
     // plugin.json without a version
-    write('.claude-plugin/plugin.json', JSON.stringify({ name: 'demo-toolkit' }));
+    write(
+      '.claude-plugin/plugin.json',
+      JSON.stringify({
+        name: 'demo-toolkit',
+        agents: ['./agents/claude/agent-sync.md', './agents/claude/code-reviewer.md'],
+      })
+    );
     res = checkManifests(dir);
     assert.equal(res.ok, false);
     assert.ok(res.errors.some((e) => /plugin\.json: missing non-empty "version"/.test(e)));
@@ -571,6 +599,58 @@ test('checkManifests: catches invalid JSON, version drift, wrong source, and mis
     res = checkManifests(dir);
     assert.equal(res.ok, false);
     assert.ok(res.errors.some((e) => /invalid JSON/.test(e)));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('checkManifests: checks .antigravity-plugin/plugin.json sync and Claude agents pointer', () => {
+  const { dir, write } = createValidFixtureRepo();
+  try {
+    // Antigravity name and version drift
+    write(
+      '.antigravity-plugin/plugin.json',
+      JSON.stringify({ name: 'other-toolkit', version: '9.9.9' })
+    );
+    let res = checkManifests(dir);
+    assert.equal(res.ok, false);
+    assert.ok(res.errors.some((e) => /\.antigravity-plugin\/plugin\.json: name "other-toolkit" does not match/.test(e)));
+    assert.ok(res.errors.some((e) => /\.antigravity-plugin\/plugin\.json: version "9\.9\.9" does not match/.test(e)));
+
+    // Missing Antigravity manifest
+    fs.rmSync(path.join(dir, '.antigravity-plugin', 'plugin.json'));
+    res = checkManifests(dir);
+    assert.equal(res.ok, false);
+    assert.ok(res.errors.some((e) => /\.antigravity-plugin\/plugin\.json: file not found/.test(e)));
+
+    // Restore Antigravity manifest; test Claude plugin.json agents pointer
+    write(
+      '.antigravity-plugin/plugin.json',
+      JSON.stringify({ name: 'demo-toolkit', version: '1.2.3' })
+    );
+
+    // Missing agents array in .claude-plugin/plugin.json
+    write(
+      '.claude-plugin/plugin.json',
+      JSON.stringify({ name: 'demo-toolkit', version: '1.2.3' })
+    );
+    res = checkManifests(dir);
+    assert.equal(res.ok, false);
+    assert.ok(res.errors.some((e) => /\.claude-plugin\/plugin\.json: "agents" must be an array/.test(e)));
+
+    // Pointing to root agents/ instead of agents/claude/
+    write(
+      '.claude-plugin/plugin.json',
+      JSON.stringify({
+        name: 'demo-toolkit',
+        version: '1.2.3',
+        agents: ['./agents/agent-sync.md', './agents/claude/code-reviewer.md'],
+      })
+    );
+    res = checkManifests(dir);
+    assert.equal(res.ok, false);
+    assert.ok(res.errors.some((e) => /unexpected "agents" entry "\.\/agents\/agent-sync\.md"/.test(e)));
+    assert.ok(res.errors.some((e) => /"agents" is missing "\.\/agents\/claude\/agent-sync\.md"/.test(e)));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -606,6 +686,68 @@ test('checkComponentFrontmatter: catches missing frontmatter, name mismatch, and
       res.errors.some((e) => /skills\/commit-message\/SKILL\.md.*missing non-empty "description"/.test(e))
     );
     assert.ok(res.errors.some((e) => /skills\/empty-skill\/SKILL\.md: file not found/.test(e)));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('checkComponentFrontmatter: enforces agent model rule and per-harness parity outside tools:', () => {
+  const { dir, write } = createValidFixtureRepo();
+  try {
+    // Disallowed hardcoded model
+    write(
+      'agents/agent-sync.md',
+      '---\nname: agent-sync\ndescription: Audits instruction files.\nmodel: opus\ntools:\n  - read_file\n---\n\n# Agent Sync\n'
+    );
+    write(
+      'agents/claude/agent-sync.md',
+      '---\nname: agent-sync\ndescription: Audits instruction files.\nmodel: opus\ntools:\n  - Read\n---\n\n# Agent Sync\n'
+    );
+    let res = checkComponentFrontmatter(dir);
+    assert.equal(res.ok, false);
+    assert.ok(res.errors.some((e) => /agents\/agent-sync\.md: frontmatter "model" must be omitted or "inherit"/.test(e)));
+    assert.ok(res.errors.some((e) => /agents\/claude\/agent-sync\.md: frontmatter "model" must be omitted or "inherit"/.test(e)));
+
+    // Frontmatter description drift between the two copies
+    write(
+      'agents/agent-sync.md',
+      '---\nname: agent-sync\ndescription: Audits instruction files.\ntools:\n  - read_file\n---\n\n# Agent Sync\n'
+    );
+    write(
+      'agents/claude/agent-sync.md',
+      '---\nname: agent-sync\ndescription: Different description.\ntools:\n  - Read\n---\n\n# Agent Sync\n'
+    );
+    res = checkComponentFrontmatter(dir);
+    assert.equal(res.ok, false);
+    assert.ok(res.errors.some((e) => /frontmatter key "description" differs/.test(e)));
+
+    // Body drift between the two copies
+    write(
+      'agents/claude/agent-sync.md',
+      '---\nname: agent-sync\ndescription: Audits instruction files.\ntools:\n  - Read\n---\n\n# Agent Sync (drifted)\n'
+    );
+    res = checkComponentFrontmatter(dir);
+    assert.equal(res.ok, false);
+    assert.ok(res.errors.some((e) => /body differs/.test(e)));
+
+    // Missing Claude counterpart
+    fs.rmSync(path.join(dir, 'agents/claude/agent-sync.md'));
+    res = checkComponentFrontmatter(dir);
+    assert.equal(res.ok, false);
+    assert.ok(res.errors.some((e) => /agents\/claude\/agent-sync\.md: file not found/.test(e)));
+
+    // Extra Claude file without Antigravity counterpart
+    write(
+      'agents/claude/agent-sync.md',
+      '---\nname: agent-sync\ndescription: Audits instruction files.\ntools:\n  - Read\n---\n\n# Agent Sync\n'
+    );
+    write(
+      'agents/claude/extra.md',
+      '---\nname: extra\ndescription: Extra agent.\n---\n\n# Extra\n'
+    );
+    res = checkComponentFrontmatter(dir);
+    assert.equal(res.ok, false);
+    assert.ok(res.errors.some((e) => /agents\/claude\/extra\.md: no matching agents\/extra\.md/.test(e)));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -674,7 +816,10 @@ test('checkReadmeRoster: catches missing/stale agents & skills in tables, headin
         '```',
         'demo-toolkit/',
         '├── agents/',
-        '│   └── code-reviewer.md',
+        '│   ├── code-reviewer.md',
+        '│   └── claude/',
+        '│       ├── code-reviewer.md',
+        '│       └── ghost-claude.md',
         '├── skills/',
         '│   ├── pr-description/',
         '│   └── ghost-skill/',
@@ -693,6 +838,8 @@ test('checkReadmeRoster: catches missing/stale agents & skills in tables, headin
     assert.ok(res.errors.some((e) => /Skills table is missing skill "commit-message"/.test(e)));
     assert.ok(res.errors.some((e) => /Skills table has duplicate row for "pr-description"/.test(e)));
     assert.ok(res.errors.some((e) => /Directory Structure tree is missing "agents\/agent-sync\.md"/.test(e)));
+    assert.ok(res.errors.some((e) => /Directory Structure tree is missing "agents\/claude\/agent-sync\.md"/.test(e)));
+    assert.ok(res.errors.some((e) => /Directory Structure tree lists unknown "agents\/claude\/ghost-claude\.md"/.test(e)));
     assert.ok(res.errors.some((e) => /Directory Structure tree is missing "skills\/commit-message\/"/.test(e)));
     assert.ok(res.errors.some((e) => /Directory Structure tree lists unknown "skills\/ghost-skill\/"/.test(e)));
   } finally {
@@ -795,7 +942,10 @@ test('checkReadmeRoster: reports missing sections and reads a tree whose last en
         'demo-toolkit/',
         '├── agents/',
         '│   ├── code-reviewer.md',
-        '│   └── agent-sync.md',
+        '│   ├── agent-sync.md',
+        '│   └── claude/',
+        '│       ├── code-reviewer.md',
+        '│       └── agent-sync.md',
         '└── skills/',
         '    ├── pr-description/',
         '    └── commit-message/',
