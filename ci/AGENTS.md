@@ -48,7 +48,8 @@ on it, and this repo's workflows. The root `AGENTS.md` still applies.
   `/accept`, `/two-way` or `/verified` comment, re-run the job: it grades
   the last round again without calling the model. Triggers stay on
   `pull_request`: `pull_request_target`, `issue_comment` and `workflow_run`
-  would give a fork's PR the secrets.
+  would give a fork's PR the secrets. A private repo may differ: see the
+  decision on triggers below.
 - `.github/workflows/new-model.yml` runs `scripts/new-model.js` weekly: it opens
   an issue when Anthropic's public SDK lists a newer Opus than `ci/action.yml`
   reviews with. Changing the model stays a normal PR, which that model reviews.
@@ -78,6 +79,18 @@ on it, and this repo's workflows. The root `AGENTS.md` still applies.
   A person closes the report: `commit-push-pr` offers to after the merge, and
   does it only on a yes. Beyond the report, the details go in the gitignored
   `context.md` and nowhere else.
+- **A public repo reviews on `pull_request`; a private one may use
+  `pull_request_target` to lock its secrets.** On `pull_request` GitHub keeps
+  the secrets from a fork's PR, but anyone who can push a branch can read a
+  repo-level secret: a workflow on any branch, or edited in a PR, gets it. Only
+  the owner can push here, so this repo accepts that. A private repo with other
+  writers may move `review`, and no other job, to its own workflow on
+  `pull_request_target`, which GitHub always takes from the default branch. All
+  of these must hold: the secrets are in an environment that only the default
+  branch can use, with no copy left at repo level; `ci/` is pinned to a commit
+  SHA; and the PR's checkout is only read, never run. `issue_comment` and
+  `workflow_run` stay out everywhere. `templates/` doesn't have this setup
+  yet: add it once a repo has proven it, the required check included.
 - **Dependabot's PRs pass by script, and a person merges them.** They get no
   secrets, and a model review of a moved pin is wasted tokens. `review` passes
   one only if every changed line is an action's SHA and its version comment
