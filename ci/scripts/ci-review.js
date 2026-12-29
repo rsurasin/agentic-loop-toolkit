@@ -101,7 +101,8 @@ function contextOf(env) {
  * after round 1, so a later link can't push out an issue that round 1 read.
  */
 async function linkedIssues(gh, pull) {
-  const body = visibleLines(pull.body).map((l) => l.line).join('\n');
+  // GitHub reads no keyword in code, whether a fence or a span.
+  const body = visibleLines(pull.body).filter((l) => !l.fenced).map((l) => l.line.replace(/(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/g, '``')).join('\n');
   const read = (number) => gh.issue(number).catch((err) => {
     if (err.status === 404) return null;
     throw err;
