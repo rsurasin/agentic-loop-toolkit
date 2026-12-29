@@ -104,7 +104,8 @@ async function linkedIssues(gh, pull) {
   // GitHub reads no keyword in code, whether a fence or a span.
   const body = visibleLines(pull.body).filter((l) => !l.fenced).map((l) => l.line.replace(/(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/g, '``')).join('\n');
   const read = (number) => gh.issue(number).catch((err) => {
-    if (err.status === 404) return null;
+    // 410: it was deleted.
+    if (err.status === 404 || err.status === 410) return null;
     throw err;
   });
   const inBody = [...body.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)\b/gi)].map((m) => Number(m[1]));

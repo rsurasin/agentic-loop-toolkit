@@ -265,6 +265,8 @@ test('the scope is every issue the PR closes, whatever branch it targets', async
   // No keyword, another repo's issue, a pull request, and one that can't be read.
   assert.deepStrictEqual(await scopeOf('Hotfix #1, closes o/other#1, closes #50, closes #404'), [[], '']);
   assert.deepStrictEqual(await scopeOf('Closes #50, part of #3'), [[3], '']);
+  s.refuse['/issues/60'] = 410;
+  assert.deepStrictEqual(await scopeOf('Closes #60, closes #1'), [[1], ''], 'a deleted one');
   // GitHub's own list adds what was linked by hand, once each.
   assert.deepStrictEqual(await scopeOf('Closes #2', [[1], [2], [3, 'o/other']]), [[2, 1], '']);
 
