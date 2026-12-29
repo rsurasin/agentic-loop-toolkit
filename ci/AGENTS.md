@@ -98,10 +98,12 @@ on it, and this repo's workflows. The root `AGENTS.md` still applies.
   job can't move as it is: its `if:` names `pull_request`, and a skipped
   required check passes, so drop the `if:`. `needs: check` can't reach another
   workflow, so wait for the `check` run on the same head commit through the API
-  and pass its real result, never a fixed one. Group `concurrency` by PR number,
-  since `github.ref` is the default branch for every PR. `issue_comment` and
-  `workflow_run` stay out everywhere. `templates/` doesn't have this setup yet:
-  add it once a repo has proven it, the required check included.
+  and pass its real result, never a fixed one. That takes the `checks: read`
+  permission. Group `concurrency` by PR number, since `github.ref` is the
+  default branch for every PR, and don't copy `cancel-in-progress`, which tests
+  for `pull_request` too. `issue_comment` and `workflow_run` stay out
+  everywhere. `templates/` doesn't have this setup yet: add it once a repo has
+  proven it, the required check included.
 - **Dependabot's PRs pass by script, and a person merges them.** They get no
   secrets, and a model review of a moved pin is wasted tokens. `review` passes
   one only if every changed line is an action's SHA and its version comment
