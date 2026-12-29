@@ -91,13 +91,15 @@ on it, and this repo's workflows. The root `AGENTS.md` still applies.
   on `pull_request_target`, which GitHub always takes from the default branch.
   The trigger alone locks nothing. All of these must hold: the secrets are in an
   environment that only the default branch can use, with no copy left at repo or
-  organization level that the repo can read; `ci/` is pinned to a commit SHA;
-  and the PR's checkout is only read, never run. The job
-  can't move as it is: its `if:` names `pull_request`, and a skipped required
-  check passes, so drop the `if:`. `needs: check` can't reach another workflow,
-  so wait for the `check` run on the same head commit through the API and pass
-  its real result, never a fixed one. Group `concurrency` by PR number, since
-  `github.ref` is the default branch for every PR. `issue_comment` and
+  organization level that the repo can read; that branch takes no direct push,
+  and every change to it needs the approval of a code owner you'd trust with the
+  secrets, with a CODEOWNERS file on that branch that covers `.github/`; `ci/`
+  is pinned to a commit SHA; and the PR's checkout is only read, never run. The
+  job can't move as it is: its `if:` names `pull_request`, and a skipped
+  required check passes, so drop the `if:`. `needs: check` can't reach another
+  workflow, so wait for the `check` run on the same head commit through the API
+  and pass its real result, never a fixed one. Group `concurrency` by PR number,
+  since `github.ref` is the default branch for every PR. `issue_comment` and
   `workflow_run` stay out everywhere. `templates/` doesn't have this setup yet:
   add it once a repo has proven it, the required check included.
 - **Dependabot's PRs pass by script, and a person merges them.** They get no
