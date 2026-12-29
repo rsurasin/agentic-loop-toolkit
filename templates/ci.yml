@@ -13,7 +13,10 @@ name: CI
 #    read and write on pull requests and contents; contents is used only to
 #    close review threads.
 #    Anyone who can push a branch can read these secrets: a workflow on any
-#    branch gets them. Give write access only to people you'd trust with them.
+#    branch gets them. So this file as it is suits a repo that only its owner
+#    can push to. A private repo with other writers must lock them: the
+#    toolkit's ci/AGENTS.md says how, in its decision on triggers. In a public
+#    one, give write access only to people you'd trust with them.
 # 4. Add REVIEW.md (the repo's review rules, with a `## One-way-door paths`
 #    list) and .github/CODEOWNERS (whose /accept, /two-way and /verified
 #    comments count).
@@ -41,9 +44,9 @@ on:
     branches: [main]
   # Never workflow_run or issue_comment, and never pull_request_target in this
   # file: they would give a fork's PR the secrets, and check runs the PR's code.
-  # A private repo may review on pull_request_target in a workflow of its own:
-  # the toolkit's ci/AGENTS.md has the conditions. No `paths:` filter: a check
-  # that never runs blocks the PR.
+  # A private repo with other writers moves review to a workflow of its own on
+  # that trigger (step 3). No `paths:` filter: a check that never runs blocks
+  # the PR.
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review, edited]

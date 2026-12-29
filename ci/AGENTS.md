@@ -48,8 +48,8 @@ on it, and this repo's workflows. The root `AGENTS.md` still applies.
   `/accept`, `/two-way` or `/verified` comment, re-run the job: it grades
   the last round again without calling the model. Triggers stay on
   `pull_request`: `pull_request_target`, `issue_comment` and `workflow_run`
-  would give a fork's PR the secrets. A private repo may differ: see the
-  decision on triggers below.
+  would give a fork's PR the secrets. A private repo with other
+  writers differs: see the decision on triggers below.
 - `.github/workflows/new-model.yml` runs `scripts/new-model.js` weekly: it opens
   an issue when Anthropic's public SDK lists a newer Opus than `ci/action.yml`
   reviews with. Changing the model stays a normal PR, which that model reviews.
@@ -79,24 +79,27 @@ on it, and this repo's workflows. The root `AGENTS.md` still applies.
   A person closes the report: `commit-push-pr` offers to after the merge, and
   does it only on a yes. Beyond the report, the details go in the gitignored
   `context.md` and nowhere else.
-- **A public repo reviews on `pull_request`; a private one may use
-  `pull_request_target` to lock its secrets.** On `pull_request` GitHub keeps
-  the secrets from a fork's PR, but anyone who can push a branch can read a
-  repo-level secret: a workflow on any branch, or edited in a PR, gets it. Only
-  the owner can push here, so this repo accepts that. A private repo with other
-  writers may move `review`, and no other job, to its own workflow on
-  `pull_request_target`, which GitHub always takes from the default branch. All
-  of these must hold: the secrets are in an environment that only the default
-  branch can use, with no copy left at repo or organization level that the repo
-  can read; `ci/` is pinned to a commit SHA; and the PR's checkout is only
-  read, never run. The job can't move as it is: its `if:` names
-  `pull_request`, and a skipped required check passes, so drop the `if:`.
-  `needs: check` can't reach another workflow, so wait for the `check` run on
-  the same head commit through the API and pass its real result, never a fixed
-  one. Group `concurrency` by PR number, since `github.ref` is
-  the default branch for every PR. `issue_comment` and `workflow_run` stay out
-  everywhere. `templates/` doesn't have this setup yet: add it once a repo has
-  proven it, the required check included.
+- **A public repo reviews on `pull_request`. A private repo that anyone but the
+  owner can push to must lock its secrets, with the review on
+  `pull_request_target`.** On `pull_request` GitHub keeps the secrets from a
+  fork's PR, but anyone who can push a branch can read a repo-level secret: a
+  workflow on any branch, or edited in a PR, gets it. Where only the owner can
+  push, as here, there is nobody to lock out, so a private repo like that may
+  stay on `pull_request` too. A public repo with other writers keeps the gap:
+  give write access there only to people you'd trust with the secrets. A private
+  repo with other writers moves `review`, and no other job, to its own workflow
+  on `pull_request_target`, which GitHub always takes from the default branch.
+  The trigger alone locks nothing. All of these must hold: the secrets are in an
+  environment that only the default branch can use, with no copy left at repo or
+  organization level that the repo can read; `ci/` is pinned to a commit SHA;
+  and the PR's checkout is only read, never run. The job
+  can't move as it is: its `if:` names `pull_request`, and a skipped required
+  check passes, so drop the `if:`. `needs: check` can't reach another workflow,
+  so wait for the `check` run on the same head commit through the API and pass
+  its real result, never a fixed one. Group `concurrency` by PR number, since
+  `github.ref` is the default branch for every PR. `issue_comment` and
+  `workflow_run` stay out everywhere. `templates/` doesn't have this setup yet:
+  add it once a repo has proven it, the required check included.
 - **Dependabot's PRs pass by script, and a person merges them.** They get no
   secrets, and a model review of a moved pin is wasted tokens. `review` passes
   one only if every changed line is an action's SHA and its version comment
