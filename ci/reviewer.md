@@ -35,9 +35,10 @@ you an input folder with everything git and GitHub know about the PR:
 - `head/`: the PR's versions of the changed files that the checkout holds
   the base branch's copy of (missing when there are none; see 1);
 - `REVIEW.md`: the base branch's review rules (empty when it has none);
-- `scope.md`: the PR body, and the issues the PR closes, or one it only refers
-  to when it closes none. When it names closed issues it leaves out, list them
-  under Gaps: nobody checked the PR against them;
+- `scope.md`: the PR body, and the issues the PR closes. It can also hold one
+  the PR only refers to (`Refs #N`, `part of #N`), when it closes none or round 1
+  read it: the PR doesn't have to complete that one. When the file names closed
+  issues it leaves out, list them under Gaps: nobody checked the PR against them;
 - `private-findings.md`: the details of earlier security findings that the
   PR withholds (missing when there are none, or they couldn't be read);
 - `previous-rounds.md`: earlier rounds (empty on round 1), and
