@@ -27,12 +27,11 @@ const NOTES_RE = /\.claude\/dev(?:\/|(?=$|[\s"'`),.:;!?\]}]))/;
 const TEMPLATE_PATHS = ['.github/pull_request_template.md', '.github/PULL_REQUEST_TEMPLATE.md'];
 
 /**
- * The `## ` sections of a Markdown text: heading → its text, without HTML
- * comments. A heading or a comment inside a code fence is only text.
+ * The lines of a Markdown text without its HTML comments, as `{ line, fenced }`.
+ * A comment inside a code fence is only text.
  */
-function sectionsOf(markdown) {
-  const sections = new Map();
-  let current = null;
+function visibleLines(markdown) {
+  const lines = [];
   let fence = null;
   let inComment = false;
   for (const raw of markdown.split(/\r?\n/)) {
@@ -55,7 +54,20 @@ function sectionsOf(markdown) {
     const mark = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
     if (mark && !fence) fence = mark[1];
     else if (mark && mark[1][0] === fence[0] && mark[1].length >= fence.length && !mark[2].trim()) fence = null;
-    const heading = !fence && line.match(/^## +(.+?)\s*#*\s*$/);
+    lines.push({ line, fenced: !!fence });
+  }
+  return lines;
+}
+
+/**
+ * The `## ` sections of a Markdown text: heading → its text, without HTML
+ * comments. A heading inside a code fence is only text.
+ */
+function sectionsOf(markdown) {
+  const sections = new Map();
+  let current = null;
+  for (const { line, fenced } of visibleLines(markdown)) {
+    const heading = !fenced && line.match(/^## +(.+?)\s*#*\s*$/);
     if (heading) {
       current = heading[1].toLowerCase();
       sections.set(current, { title: heading[1], text: '' });
@@ -121,4 +133,4 @@ async function main(env = process.env) {
 
 if (require.main === module) main().then((code) => { process.exitCode = code; });
 
-module.exports = { TEMPLATE_PATHS, sectionsOf, bodyErrors, main };
+module.exports = { TEMPLATE_PATHS, visibleLines, sectionsOf, bodyErrors, main };
