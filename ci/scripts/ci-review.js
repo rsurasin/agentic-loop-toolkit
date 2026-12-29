@@ -97,10 +97,11 @@ function contextOf(env) {
  * The issues the PR closes, else the first one its body refers to:
  * { issues, unread }, with the numbers of those beyond ISSUE_LIMIT in unread.
  * GitHub lists the closed ones only for a PR into the default branch, so the
- * body's closing keywords count too. They come first: the body is append-only
- * after round 1, so a later link can't push out an issue that round 1 read.
+ * body's closing keywords count too. The issues round 1 read (`first`) come
+ * before the others while the PR still names them, so one added later can't
+ * push them out.
  */
-async function linkedIssues(gh, pull) {
+async function linkedIssues(gh, pull, first) {
   // GitHub reads no keyword in code, whether a fence or a span.
   const body = visibleLines(pull.body).filter((l) => !l.fenced).map((l) => l.line.replace(/(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/g, '``')).join('\n');
   const read = (number) => gh.issue(number).catch((err) => {
@@ -108,19 +109,20 @@ async function linkedIssues(gh, pull) {
     if (err.status === 404 || err.status === 410) return null;
     throw err;
   });
-  const inBody = [...body.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)\b/gi)].map((m) => Number(m[1]));
-  const closed = [...new Set([...inBody, ...pull.closes])];
+  const numbers = (re) => [...body.matchAll(re)].map((m) => Number(m[1]));
+  const closed = [...numbers(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)\b/gi), ...pull.closes];
+  const referred = numbers(/\b(?:refs?|references|part of)\s+#(\d+)\b/gi);
+  const queue = [...new Set([...first.filter((n) => closed.includes(n) || referred.includes(n)), ...closed])];
   const issues = [];
-  while (closed.length && issues.length < ISSUE_LIMIT) {
-    const issue = await read(closed.shift());
+  while (queue.length && issues.length < ISSUE_LIMIT) {
+    const issue = await read(queue.shift());
     if (issue) issues.push(issue);
   }
-  if (!issues.length) {
-    const m = body.match(/\b(?:refs?|references|part of)\s+#(\d+)/i);
-    const issue = m && await read(Number(m[1]));
+  if (!issues.length && referred.length) {
+    const issue = await read(referred[0]);
     if (issue) issues.push(issue);
   }
-  return { issues, unread: closed };
+  return { issues, unread: queue };
 }
 
 /** The diff's shape: is it docs only, or docs and workflow files only? */
@@ -138,9 +140,10 @@ function diffShape(range, headSha) {
 async function gather(ctx, gh) {
   const pull = await gh.pull(ctx.pr);
   pull.body = pull.body || '';
-  const [comments, changedFiles, { issues, unread }] = await Promise.all([gh.comments(ctx.pr), gh.files(ctx.pr), linkedIssues(gh, pull)]);
+  const [comments, changedFiles] = await Promise.all([gh.comments(ctx.pr), gh.files(ctx.pr)]);
   const base = `origin/${pull.baseRefName}`;
   const { rounds } = pub.readRounds(comments.nodes, { botLogin: ctx.botLogin });
+  const { issues, unread } = await linkedIssues(gh, pull, rounds.length ? pub.snapshotIssues(rounds[0].scope).map((i) => i.number) : []);
   const since = (sha) => gitOr(null, ...DIFF, '--name-only', '--no-renames', '-z', sha, ctx.headSha);
   const codeowners = risk.CODEOWNERS_PATHS.map((f) => gitOr(null, 'show', `${base}:${f}`)).find((t) => t !== null);
   return {

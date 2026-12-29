@@ -228,6 +228,9 @@ function snapshotScope({ body: raw, issues }) {
   };
 }
 
+/** The issues in a snapshot. One from when the review read one at most holds `issue`, or null. */
+const snapshotIssues = (snapshot) => (snapshot && (snapshot.issues || [snapshot.issue].filter(Boolean))) || [];
+
 /**
  * The PR body against round 1's snapshot. The body is append-only: the
  * snapshot must still be its prefix, and anything after it goes under a
@@ -271,14 +274,11 @@ function scopeChanges(snapshot, raw, issues) {
       else flags.push('a line under "## Scope changes" is not a dated entry (- YYYY-MM-DD …)');
     }
   }
-  // The old form, from when the review read one issue at most: `issue`, or
-  // null. It could be one the PR only refers to while closing others, which
-  // are read instead now, so there its absence is no change by the author.
-  for (const was of snapshot.issues || [snapshot.issue].filter(Boolean)) {
+  for (const was of snapshotIssues(snapshot)) {
     const now = issues.find((i) => i.number === was.number);
     if (now) {
       if (sha256(now.body) !== was.sha256) flags.push(`issue #${was.number} was edited after round 1; the review keeps round 1's scope`);
-    } else if (snapshot.issues || !issues.length) {
+    } else {
       flags.push(`issue #${was.number}, linked on round 1, is no longer linked or can't be read; the review keeps round 1's scope`);
     }
   }
@@ -738,6 +738,7 @@ module.exports = {
   reusedIds,
   scopeText,
   snapshotScope,
+  snapshotIssues,
   scopeChanges,
   readAuthorData,
   writeAuthorData,

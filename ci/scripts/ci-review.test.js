@@ -5,6 +5,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
@@ -279,6 +280,33 @@ test('the scope is every issue the PR closes, whatever branch it targets', async
   await s.review([]);
   assert.match(s.comments.at(-1).body, /- issue #2 was edited after round 1/);
   assert.doesNotMatch(s.comments.at(-1).body, /issue #1/);
+});
+
+test('an issue the PR closes later never pushes out one that round 1 read', async (t) => {
+  /** Round 1 on `body` and GitHub's list, then `expected` is what round 2 reads once `more` is in the scope log. */
+  const rounds = (name, body, closes, more, expected, edit = (c) => c) => t.test(name, async (sub) => {
+    const s = await harness(sub);
+    for (const n of [1, 2, 3, 4]) s.issues[`/issues/${n}`] = { title: `T${n}`, body: `Do ${n}.` };
+    s.pull.body = body;
+    s.pull.closingIssuesReferences.nodes = closes.map((number) => ({ number, repository: { nameWithOwner: 'o/r' } }));
+    s.push({ 'src/a.js': 'one\ntwo\n' }, 'feat: retry');
+    await s.review([]);
+    s.comments[0].body = edit(s.comments[0].body);
+    s.pull.body += `\n\n## Scope changes\n- 2026-12-29 ${more}`;
+    s.push({ 'src/a.js': 'one\nthree\n' }, 'feat: more');
+    await s.review([]);
+    assert.doesNotMatch(s.comments.at(-1).body, /linked on round 1/);
+    const read = [...fs.readFileSync(path.join(s.dir, 'scope.md'), 'utf8').matchAll(/^## Linked issue #(\d+)/gm)].map((m) => Number(m[1]));
+    assert.deepStrictEqual(read, expected);
+  });
+  await rounds('one the PR only refers to', 'Refs #1', [], 'Closes #2', [1, 2]);
+  await rounds('one linked by hand', 'Closes #1', [2, 3], 'Closes #4', [1, 2, 3]);
+  // The review before this one read #1 here, and stored it in the old form.
+  const old = (comment) => {
+    const { scope: { issues, ...scope }, ...state } = pub.decodeState(comment);
+    return comment.replace(/(<!-- \S+ )[A-Za-z0-9+/=]+( -->\s*)$/, (_, a, b) => a + Buffer.from(JSON.stringify({ ...state, scope: { ...scope, issue: { ...issues[0], number: 1, sha256: crypto.createHash('sha256').update('Do 1.').digest('hex') } } })).toString('base64') + b);
+  };
+  await rounds('one stored in the old form', 'Refs #1\nCloses #2', [], 'more', [1, 2], old);
 });
 
 test("a thread that couldn't be closed is retried next round, unless a person replied or it is closed", async (t) => {

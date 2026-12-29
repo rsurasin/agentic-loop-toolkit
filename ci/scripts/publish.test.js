@@ -208,7 +208,7 @@ test('scope: the PR body is append-only, with dated entries under "## Scope chan
   assert.deepStrictEqual(flags(issues, old), []);
   assert.deepStrictEqual(flags([{ number: 7, body: 'Please do X and V' }], old), [edited(7)]);
   assert.deepStrictEqual(flags([], old), [dropped(7)]);
-  assert.deepStrictEqual(flags([nine], old), [], 'the old review read an issue the PR only refers to');
+  assert.deepStrictEqual(flags([nine], old), [dropped(7)]);
   assert.deepStrictEqual(flags(issues, { ...rest, issue: null }), []);
 
   // An entry is cut and cleaned like any author text.
