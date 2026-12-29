@@ -218,13 +218,13 @@ function scopeText(body) {
   return text.replace(CLOUD_FOOTER_RE, '').trimEnd();
 }
 
-/** Round 1's scope snapshot: hashes of the PR body and the linked issue (null when none is linked). */
-function snapshotScope({ body: raw, issue }) {
+/** Round 1's scope snapshot: hashes of the PR body and of each linked issue. */
+function snapshotScope({ body: raw, issues }) {
   const body = scopeText(raw);
   return {
     body_sha256: sha256(body),
     body_length: body.length,
-    issue: issue ? { number: issue.number, title: issue.title, sha256: sha256(issue.body), length: issue.body.length } : null,
+    issues: issues.map((i) => ({ number: i.number, title: i.title, sha256: sha256(i.body), length: i.body.length })),
   };
 }
 
@@ -233,9 +233,10 @@ function snapshotScope({ body: raw, issue }) {
  * snapshot must still be its prefix, and anything after it goes under a
  * `## Scope changes` heading as dated entries (`- 2026-12-19 …`). The
  * entries are scope and listed for the human; any other change is flagged.
- * When round 1 linked an issue, no issue now, or another one, is flagged.
+ * An issue round 1 linked is flagged when it was edited, or is no longer in
+ * `issues`, the ones linked now.
  */
-function scopeChanges(snapshot, raw, currentIssue) {
+function scopeChanges(snapshot, raw, issues) {
   const body = scopeText(raw);
   let length = snapshot.body_length;
   let intact = sha256(body.slice(0, length)) === snapshot.body_sha256;
@@ -270,11 +271,16 @@ function scopeChanges(snapshot, raw, currentIssue) {
       else flags.push('a line under "## Scope changes" is not a dated entry (- YYYY-MM-DD …)');
     }
   }
-  const was = snapshot.issue;
-  if (was && (!currentIssue || currentIssue.number !== was.number)) {
-    flags.push(`issue #${was.number}, linked on round 1, ${currentIssue ? `is no longer the linked issue (#${currentIssue.number} is)` : "is no longer linked or can't be read"}; the review keeps round 1's scope`);
-  } else if (was && sha256(currentIssue.body) !== was.sha256) {
-    flags.push(`issue #${was.number} was edited after round 1; the review keeps round 1's scope`);
+  // The old form, from when the review read one issue at most: `issue`, or
+  // null. It could be one the PR only refers to while closing others, which
+  // are read instead now, so there its absence is no change by the author.
+  for (const was of snapshot.issues || [snapshot.issue].filter(Boolean)) {
+    const now = issues.find((i) => i.number === was.number);
+    if (now) {
+      if (sha256(now.body) !== was.sha256) flags.push(`issue #${was.number} was edited after round 1; the review keeps round 1's scope`);
+    } else if (snapshot.issues || !issues.length) {
+      flags.push(`issue #${was.number}, linked on round 1, is no longer linked or can't be read; the review keeps round 1's scope`);
+    }
   }
   return { intact, entries: entries.map((e) => ({ date: e.date, text: cleanText(e.text, SCOPE_TEXT_LIMIT) })), flags: [...new Set(flags)] };
 }

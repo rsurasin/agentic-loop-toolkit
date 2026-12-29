@@ -177,7 +177,7 @@ function runCi(s, pr) {
   const files = git('diff', '--name-only', range).split('\n').filter(Boolean);
   const input = {
     head_sha: sha, pr_head_sha: sha, failure: spec.failure || null, base_ref: pr.base, bot_login: 'claude-reborn', public_repo: !!s.public, docs_only: false, only_workflows: false,
-    changed_since: {}, check_result: checks.check === 'pass' ? 'success' : 'failure', review_md: '', codeowners: s.codeowners, pr_body: pr.body, issue: null,
+    changed_since: {}, check_result: checks.check === 'pass' ? 'success' : 'failure', review_md: '', codeowners: s.codeowners, pr_body: pr.body, issues: [],
     changed_files: files.map((f) => ({ filename: f, patch: git('diff', range, '--', f).replace(/^[\s\S]*?(?=^@@)/m, '') })), changed_files_total: files.length,
     comments, comments_total: comments.length, new_threads: {}, private_report: s.private_reports ? { pending: true } : null,
     report: { kind: comments.length ? 're-review' : 'review', range, one_way_door: false, gaps: [], findings: (spec.findings || []).map((f) => (f.status === 'resolved' ? { ...f, fix_commit: sha } : f)) },

@@ -57,7 +57,7 @@ function input(over = {}) {
     review_md: '## One-way-door paths\n- `migrations/`\n',
     codeowners: '* @Owner\n',
     pr_body: PR_BODY,
-    issue: { number: 7, title: 'X', body: 'Please do X' },
+    issues: [{ number: 7, title: 'X', body: 'Please do X' }],
     changed_files: FILES,
     comments: [],
     report: report(),
@@ -78,7 +78,7 @@ test('a clean PR: LOW, clean, nothing to look at, and a scope snapshot in the st
   assert.deepStrictEqual([r.inline, r.resolve_threads, r.errors], [[], [], []]);
   const state = pub.decodeState(r.comment);
   assert.strictEqual(state.head_sha, SHA[1]);
-  assert.strictEqual(state.scope.issue.number, 7);
+  assert.strictEqual(state.scope.issues[0].number, 7);
 });
 
 test("every one-way-door source reaches the risk: the reviewer's report, the author's data, a path", () => {
@@ -132,7 +132,7 @@ test('three rounds: threads, resolved findings, first grades and scope carry fro
   assert.strictEqual(pub.decodeState(r2.comment).scope, undefined);
 
   // Round 3 fixes both; the issue was edited meanwhile.
-  const third = { head_sha: SHA[3], comments: [roundPosted(r1, 1), roundPosted(r2, 2)], pr_body: body2, issue: { number: 7, title: 'X', body: 'Please do X and Z' } };
+  const third = { head_sha: SHA[3], comments: [roundPosted(r1, 1), roundPosted(r2, 2)], pr_body: body2, issues: [{ number: 7, title: 'X', body: 'Please do X and Z' }] };
   const r3 = runRound(input({ ...third, report: report([resolved({ severity: 'HIGH' }), resolved({ id: 'F2' })], { kind: 're-review' }) }));
   assert.strictEqual(r3.status, 'clean');
   assert.strictEqual(r3.risk.label, 'LOW');
@@ -183,10 +183,10 @@ test('a finding on a line the PR adds can\'t be passed off as existing', () => {
 });
 
 test('a linked issue with no description is an empty one', () => {
-  const issue = { number: 7, title: 'X', body: null };
-  const r1 = runRound(input({ issue }));
+  const issues = [{ number: 7, title: 'X', body: null }];
+  const r1 = runRound(input({ issues }));
   assert.strictEqual(r1.status, 'clean');
-  const r2 = runRound(input({ head_sha: SHA[2], comments: [roundPosted(r1, 1)], issue }));
+  const r2 = runRound(input({ head_sha: SHA[2], comments: [roundPosted(r1, 1)], issues }));
   assert.doesNotMatch(r2.comment, /issue #7/);
 });
 

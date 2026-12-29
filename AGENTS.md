@@ -149,7 +149,7 @@ What differs:
   invisible to other contributors — zero trace in commits or PRs. `plan.md` is
   fixed once accepted; later decisions and `## Plan Changes` go in append-only
   `context.md`. CI's reviewer can't see any of it: the PR body and the linked
-  issue as they were on round 1 are the scope, plus dated `## Scope changes`
+  issues as they were on round 1 are the scope, plus dated `## Scope changes`
   entries, so copy the decisions a PR rests on into its body.
 - **Consent-gated harness edits & `AGENTS.md` source of truth.** `sharpen` and
   `agent-sync` never edit harness files without explicit user consent in that

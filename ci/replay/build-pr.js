@@ -9,7 +9,8 @@
  *   node build-pr.js <case folder> [<where to build it>]
  *
  * The case's `pr.json`:
- *   body, issue   the PR's text
+ *   body, issue   the PR's text. A PR that closes several has `issues`, and
+ *                 `unread`, the numbers of those beyond the limit
  *   commits       [{ message, files, delete }], `files` being a folder of the
  *                 case copied over the tree. The first commit is the base.
  *   round1        optional { commits, report, private }: the round posted when
@@ -51,7 +52,7 @@ async function build(caseDir, into) {
     const files = git('diff', '--name-only', `${shas[0]}...${sha}`).split('\n');
     return {
       head_sha: sha, pr_head_sha: sha, failure: null, base_ref: 'main', bot_login: 'claude-reborn', public_repo: true, ...diffShape(`${shas[0]}...${sha}`, sha),
-      changed_since: {}, check_result: 'success', review_md: '', codeowners: '* @owner\n', pr_body: spec.body, issue: spec.issue || null,
+      changed_since: {}, check_result: 'success', review_md: '', codeowners: '* @owner\n', pr_body: spec.body, issues: spec.issues || [spec.issue].filter(Boolean),
       changed_files: files.map((f) => ({ filename: f, patch: git('diff', `${shas[0]}...${sha}`, '--', f).replace(/^[\s\S]*?(?=^@@)/m, '') })),
       changed_files_total: files.length, comments, comments_total: comments.length,
     };
@@ -83,7 +84,7 @@ async function build(caseDir, into) {
     const headSha = shas[shas.length - 1];
     const { rounds, errors } = pub.readRounds(comments, { botLogin: 'claude-reborn' });
     if (errors.length) throw new Error(errors.join('; '));
-    writeReviewerFiles(dir, { headSha }, { rounds, input: inputAt(headSha, comments), details: await earlierDetails(rounds, who, github) });
+    writeReviewerFiles(dir, { headSha }, { rounds, input: inputAt(headSha, comments), unread: spec.unread, details: await earlierDetails(rounds, who, github) });
   } finally {
     process.chdir(cwd);
   }

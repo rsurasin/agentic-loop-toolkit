@@ -36,7 +36,7 @@ async function harness(t) {
 
   const s = {
     pull: { id: 'PR_1', body: BODY, isDraft: false, headRefOid: null, baseRefName: 'main', changedFiles: 1, closingIssuesReferences: { nodes: [] } },
-    comments: [], inline: [], resolved: [], labels: [], labeled: [], edits: 0, clock: 0, tokens: {}, private: true, reports: [], revoked: [], refuse: {},
+    issues: {}, comments: [], inline: [], resolved: [], labels: [], labeled: [], edits: 0, clock: 0, tokens: {}, private: true, reports: [], revoked: [], refuse: {},
   };
   const now = () => new Date(Date.UTC(2026, 11, 24, 10, s.clock++)).toISOString();
   const add = (type, login, body) => {
@@ -85,6 +85,7 @@ async function harness(t) {
     if (at.startsWith('/pulls/5/files')) return [{ filename: 'src/a.js', patch: '@@ -1 +1,2 @@\n one\n+two' }];
     if (at.startsWith('/contents/.github/pull_request_template.md') && s.template) return { content: Buffer.from(s.template).toString('base64') };
     if (at === '/issues/7') return { title: 'Retries', body: null };
+    if (s.issues[at]) return s.issues[at];
     if (at === '/pulls/5/comments') return s.inline.push({ id: 100 + s.inline.length, ...body }), s.inline[s.inline.length - 1];
     if (method === 'DELETE' && at.startsWith('/pulls/comments/')) return s.inline.splice(s.inline.findIndex((c) => c.id === Number(at.split('/').pop())), 1), [];
     if (at === '/issues/5/comments') return { html_url: add('Bot', 'claude-reborn', body.body).url };
@@ -182,7 +183,7 @@ test('a PR from its first review to a clean one', async (t) => {
   assert.doesNotMatch(read('scope.md'), /<!--/);
   assert.strictEqual(read('base/src/a.js'), 'one\n');
   assert.strictEqual(read('REVIEW.md'), '# Rules\n');
-  assert.match(read('scope.md'), /Add a retry\.[\s\S]*## The linked issue, #7: Retries\n\n\(no description\)/);
+  assert.match(read('scope.md'), /Add a retry\.[\s\S]*## Linked issue #7: Retries\n\n\(no description\)/);
   assert.strictEqual(read('previous-rounds.md'), '');
   assert.strictEqual(JSON.parse(read('run.json')).kind, 'review');
 
@@ -230,6 +231,50 @@ test('a PR from its first review to a clean one', async (t) => {
   assert.deepStrictEqual([...s.tokens['Bearer read']], ['read']);
   assert.ok(s.tokens['Bearer app'].has('write'));
   assert.deepStrictEqual([...s.tokens['Bearer threads']], ['write']);
+});
+
+test('the scope is every issue the PR closes, whatever branch it targets', async (t) => {
+  const s = await harness(t);
+  s.push({ 'src/a.js': 'one\ntwo\n' }, 'feat: retry');
+  for (const n of [1, 2, 3, 4, 5]) s.issues[`/issues/${n}`] = { title: `T${n}`, body: `Do ${n}.` };
+  s.issues['/issues/50'] = { title: 'A pull request', body: '', pull_request: {} };
+  /** The linked issues in scope.md, then those it says it leaves out. */
+  const scopeOf = async (body, closes = []) => {
+    s.pull.body = body;
+    s.pull.closingIssuesReferences.nodes = closes.map(([number, nameWithOwner = 'o/r']) => ({ number, repository: { nameWithOwner } }));
+    assert.strictEqual((await s.step('prepare')).code, 0);
+    const text = fs.readFileSync(path.join(s.dir, 'scope.md'), 'utf8');
+    const [, left = ''] = text.split('## Closed by this PR too, but left out of this file\n\n');
+    const read = [...text.matchAll(/^## Linked issue #(\d+): T\1\n\nDo \1\.$/gm)].map((m) => Number(m[1]));
+    assert.strictEqual(text.includes('## No linked issue'), !read.length);
+    return [read, left.trim()];
+  };
+
+  // GitHub names no closed issue on a PR into another branch than the default.
+  for (const word of ['close', 'Closes', 'closed', 'fix', 'fixes', 'FIXED', 'resolve', 'resolves', 'resolved', 'Closes:']) {
+    assert.deepStrictEqual(await scopeOf(`Do it.\n\n${word} #1`), [[1], ''], word);
+  }
+  assert.deepStrictEqual(await scopeOf('Refs #2\nCloses #1'), [[1], '']);
+  assert.deepStrictEqual(await scopeOf('Closes #2, fixes #1, closes #2'), [[2, 1], '']);
+  assert.deepStrictEqual(await scopeOf('Closes #5, closes #4, closes #3, closes #2, closes #1'), [[5, 4, 3], '#2, #1']);
+  assert.deepStrictEqual(await scopeOf('<!-- Closes #1 -->Closes #2<!-- Refs #3, fixes #4'), [[2], '']);
+  assert.deepStrictEqual(await scopeOf('<!-- Refs #1 -->'), [[], '']);
+  assert.deepStrictEqual(await scopeOf('Drops `<!--` from text.\n\nCloses #1'), [[1], ''], 'in a code span it hides nothing');
+  // No keyword, another repo's issue, a pull request, and one that can't be read.
+  assert.deepStrictEqual(await scopeOf('Hotfix #1, closes o/other#1, closes #50, closes #404'), [[], '']);
+  assert.deepStrictEqual(await scopeOf('Closes #50, part of #3'), [[3], '']);
+  // GitHub's own list adds what was linked by hand, once each.
+  assert.deepStrictEqual(await scopeOf('Closes #2', [[1], [2], [3, 'o/other']]), [[2, 1], '']);
+
+  // An edit to the second issue is flagged on the next round.
+  await scopeOf('Closes #1, closes #2');
+  await s.review([]);
+  assert.deepStrictEqual(pub.decodeState(s.comments[0].body).scope.issues.map((i) => i.number), [1, 2]);
+  s.issues['/issues/2'].body = 'Do 2, and more.';
+  s.push({ 'src/a.js': 'one\nthree\n' }, 'feat: more');
+  await s.review([]);
+  assert.match(s.comments.at(-1).body, /- issue #2 was edited after round 1/);
+  assert.doesNotMatch(s.comments.at(-1).body, /issue #1/);
 });
 
 test("a thread that couldn't be closed is retried next round, unless a person replied or it is closed", async (t) => {

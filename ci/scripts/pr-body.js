@@ -105,7 +105,7 @@ function bodyErrors(body, { rounds, stateErrors = [], template = null, repoDir =
   if (stateErrors.length) return [...errors, "the review rounds can't be read, so the body can't be compared with round 1's: see the review job"];
   const snapshot = rounds.length ? rounds[0].scope : null;
   if (!snapshot) return template ? [...errors, ...sectionErrors(body, template)] : errors;
-  const { flags } = pub.scopeChanges({ ...snapshot, issue: null }, body, null);
+  const { flags } = pub.scopeChanges({ ...snapshot, issues: [] }, body, []);
   return [...errors, ...flags];
 }
 

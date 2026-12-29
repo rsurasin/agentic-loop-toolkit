@@ -156,15 +156,16 @@ test('applyFirstGrades: a grade never drops, introduced stays introduced, a left
 
 test('scope: the PR body is append-only, with dated entries under "## Scope changes"', () => {
   const body = '## Summary\nDo X.\n\nCloses #7';
-  const snap = pub.snapshotScope({ body, issue: { number: 7, title: 'X', body: 'Please do X' } });
+  const snap = pub.snapshotScope({ body, issues: [{ number: 7, title: 'X', body: 'Please do X' }, { number: 9, title: 'Y', body: 'And Y' }] });
   assert.strictEqual(snap.body_length, body.length);
-  assert.strictEqual(snap.issue.number, 7);
+  assert.deepStrictEqual(snap.issues.map((i) => i.number), [7, 9]);
 
-  const issue = { number: 7, body: 'Please do X' };
-  assert.deepStrictEqual(pub.scopeChanges(snap, body, issue), { intact: true, entries: [], flags: [] });
+  const nine = { number: 9, body: 'And Y' };
+  const issues = [{ number: 7, body: 'Please do X' }, nine];
+  assert.deepStrictEqual(pub.scopeChanges(snap, body, issues), { intact: true, entries: [], flags: [] });
 
   const appended = `${body}\n\n## Scope changes\n- 2026-12-20 also handle Y\n  because the user asked\n- 2026-12-21: and Z\n`;
-  assert.deepStrictEqual(pub.scopeChanges(snap, appended, issue), {
+  assert.deepStrictEqual(pub.scopeChanges(snap, appended, issues), {
     intact: true,
     entries: [
       { date: '2026-12-20', text: 'also handle Y because the user asked' },
@@ -174,32 +175,44 @@ test('scope: the PR body is append-only, with dated entries under "## Scope chan
   });
 
   const editedAbove = body.replace('Do X.', 'Do X and W.');
-  const e = pub.scopeChanges(snap, `${editedAbove}\n## Scope changes\n- 2026-12-20 Y`, issue);
+  const e = pub.scopeChanges(snap, `${editedAbove}\n## Scope changes\n- 2026-12-20 Y`, issues);
   assert.strictEqual(e.intact, false);
   assert.deepStrictEqual(e.entries, []);
   assert.match(e.flags.join('\n'), /edited above the scope log/);
 
-  const outside = pub.scopeChanges(snap, `${body}\nAlso W.`, issue);
+  const outside = pub.scopeChanges(snap, `${body}\nAlso W.`, issues);
   assert.match(outside.flags.join('\n'), /outside a "## Scope changes" section/);
 
-  const undated = pub.scopeChanges(snap, `${body}\n## Scope changes\nsomething`, issue);
+  const undated = pub.scopeChanges(snap, `${body}\n## Scope changes\nsomething`, issues);
   assert.match(undated.flags.join('\n'), /not a dated entry/);
 
   // A body that already had the log on round 1 can keep appending to it.
   const withLog = `${body}\n## Scope changes\n- 2026-12-19 first`;
-  const snap2 = pub.snapshotScope({ body: withLog, issue: null });
-  assert.deepStrictEqual(pub.scopeChanges(snap2, `${withLog}\n- 2026-12-20 second`, null).entries, [{ date: '2026-12-20', text: 'second' }]);
+  const snap2 = pub.snapshotScope({ body: withLog, issues: [] });
+  assert.deepStrictEqual(pub.scopeChanges(snap2, `${withLog}\n- 2026-12-20 second`, []).entries, [{ date: '2026-12-20', text: 'second' }]);
 
-  const issueEdited = pub.scopeChanges(snap, body, { number: 7, body: 'Please do X and V' });
-  assert.match(issueEdited.flags.join('\n'), /issue #7 was edited after round 1/);
-
-  // Round 1 linked an issue: no issue now, or another one, is flagged.
-  assert.match(pub.scopeChanges(snap, body, null).flags.join('\n'), /issue #7, linked on round 1, is no longer linked or can't be read; /);
-  assert.match(pub.scopeChanges(snap, body, { number: 8, body: 'Please do X' }).flags.join('\n'), /issue #7, linked on round 1, is no longer the linked issue \(#8 is\)/);
+  // Each issue round 1 linked is compared: an edit, or its absence, is flagged.
+  const edited = (n) => `issue #${n} was edited after round 1; the review keeps round 1's scope`;
+  const dropped = (n) => `issue #${n}, linked on round 1, is no longer linked or can't be read; the review keeps round 1's scope`;
+  const flags = (now, from = snap) => pub.scopeChanges(from, body, now).flags;
+  assert.deepStrictEqual(flags([{ number: 7, body: 'Please do X and V' }, nine]), [edited(7)]);
+  assert.deepStrictEqual(flags([issues[0], { number: 9, body: 'And Z' }]), [edited(9)]);
+  assert.deepStrictEqual(flags([]), [dropped(7), dropped(9)]);
+  assert.deepStrictEqual(flags([{ number: 8, body: 'Please do X' }, nine]), [dropped(7)]);
   // With no linked issue on round 1, there is nothing to compare.
-  assert.deepStrictEqual(pub.scopeChanges(snap2, withLog, null).flags, []);
+  assert.deepStrictEqual(pub.scopeChanges(snap2, withLog, issues).flags, []);
+
+  // Round 1 in the old form, with one `issue` or null.
+  const { issues: [seven], ...rest } = snap;
+  const old = { ...rest, issue: seven };
+  assert.deepStrictEqual(flags(issues, old), []);
+  assert.deepStrictEqual(flags([{ number: 7, body: 'Please do X and V' }], old), [edited(7)]);
+  assert.deepStrictEqual(flags([], old), [dropped(7)]);
+  assert.deepStrictEqual(flags([nine], old), [], 'the old review read an issue the PR only refers to');
+  assert.deepStrictEqual(flags(issues, { ...rest, issue: null }), []);
+
   // An entry is cut and cleaned like any author text.
-  const long = pub.scopeChanges(snap, `${body}\n## Scope changes\n- 2026-12-20 <b>${'y'.repeat(5000)}`, issue);
+  const long = pub.scopeChanges(snap, `${body}\n## Scope changes\n- 2026-12-20 <b>${'y'.repeat(5000)}`, issues);
   assert.match(long.entries[0].text, /^&lt;b>y+…$/);
   assert.ok(long.entries[0].text.length < 510);
 });
@@ -212,8 +225,8 @@ test("scope: the footer a cloud session keeps at the end of the body is no edit"
   const log = '\n\n## Scope changes\n- 2026-12-25 also Y';
   const entries = [{ date: '2026-12-25', text: 'also Y' }];
   for (const first of [`${opened}${footer}`, opened]) {
-    const snap = pub.snapshotScope({ body: first, issue: null });
-    const now = (body) => pub.scopeChanges(snap, body, null);
+    const snap = pub.snapshotScope({ body: first, issues: [] });
+    const now = (body) => pub.scopeChanges(snap, body, []);
     // The cloud moves the footer below what is appended, or adds a blank line above it.
     assert.deepStrictEqual(now(`${updated}${log}${footer}\n`), { intact: true, entries, flags: [] });
     assert.deepStrictEqual(now(`${updated}\n${footer}`), { intact: true, entries: [], flags: [] });
@@ -236,10 +249,10 @@ test('scope: a round 1 that hashed the cloud footer with the body still matches 
   for (const more of ['', '\n', '\n\n']) {
     const old = `${text}${more}${footer}`;
     const snap = { body_sha256: crypto.createHash('sha256').update(old).digest('hex'), body_length: old.length, issue: null };
-    assert.deepStrictEqual(pub.scopeChanges(snap, old, null), { intact: true, entries: [], flags: [] });
-    assert.deepStrictEqual(pub.scopeChanges(snap, `${text}${log}${footer}`, null), { intact: true, entries, flags: [] });
-    assert.deepStrictEqual(pub.scopeChanges(snap, `${old}${log}`, null), { intact: true, entries, flags: [] });
-    assert.strictEqual(pub.scopeChanges(snap, old.replace('Do X.', 'Do W.'), null).intact, false);
+    assert.deepStrictEqual(pub.scopeChanges(snap, old, []), { intact: true, entries: [], flags: [] });
+    assert.deepStrictEqual(pub.scopeChanges(snap, `${text}${log}${footer}`, []), { intact: true, entries, flags: [] });
+    assert.deepStrictEqual(pub.scopeChanges(snap, `${old}${log}`, []), { intact: true, entries, flags: [] });
+    assert.strictEqual(pub.scopeChanges(snap, old.replace('Do X.', 'Do W.'), []).intact, false);
   }
 });
 

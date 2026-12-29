@@ -10,7 +10,7 @@
 const COMMENTS = `query($owner:String!,$name:String!,$pr:Int!,$after:String){repository(owner:$owner,name:$name){pullRequest(number:$pr){
   comments(first:100,after:$after){totalCount pageInfo{hasNextPage endCursor} nodes{id url author{__typename login} body createdAt lastEditedAt}}}}}`;
 const PULL = `query($owner:String!,$name:String!,$pr:Int!){repository(owner:$owner,name:$name){isPrivate pullRequest(number:$pr){
-  id state body isDraft headRefOid baseRefName changedFiles closingIssuesReferences(first:1){nodes{number title body}}}}}`;
+  id state body isDraft headRefOid baseRefName changedFiles closingIssuesReferences(first:100){nodes{number repository{nameWithOwner}}}}}}`;
 const THREADS = `query($owner:String!,$name:String!,$pr:Int!,$after:String){repository(owner:$owner,name:$name){pullRequest(number:$pr){
   reviewThreads(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{id isResolved comments(first:1){totalCount nodes{databaseId}}}}}}}`;
 const LABELED = `query($owner:String!,$name:String!,$pr:Int!){repository(owner:$owner,name:$name){pullRequest(number:$pr){
@@ -71,10 +71,11 @@ function client({ token, repo, api = 'https://api.github.com', fetch = globalThi
   }
 
   return {
+    /** The PR. `closes` is this repo's issues that GitHub says it closes. */
     async pull(pr) {
       const { repository: r } = await graphql(PULL, { owner, name, pr });
       const { closingIssuesReferences, ...pull } = r.pullRequest;
-      return { ...pull, isPrivate: r.isPrivate, issue: closingIssuesReferences.nodes[0] || null };
+      return { ...pull, isPrivate: r.isPrivate, closes: closingIssuesReferences.nodes.filter((i) => i.repository.nameWithOwner.toLowerCase() === repo.toLowerCase()).map((i) => i.number) };
     },
     issue: async (number) => {
       const { title, body, pull_request: isPull } = await rest('GET', `/issues/${number}`);

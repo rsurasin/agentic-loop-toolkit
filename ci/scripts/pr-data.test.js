@@ -25,7 +25,7 @@ test('records the run and the one-way door where the CI review reads them, witho
     const now = fs.readFileSync(file, 'utf8');
     assert.strictEqual(now.match(/<!--/g).length, 1);
     assert.deepStrictEqual(readAuthorData(now).data, { runtime_verification: 'NOT RUN', runtime_ran: 'the service was down', one_way_door: true, one_way_reason: 'drops a column' });
-    const change = scopeChanges(snapshotScope({ body, issue: null }), now, null);
+    const change = scopeChanges(snapshotScope({ body, issues: [] }), now, []);
     assert.deepStrictEqual([change.flags, change.entries.length], [[], 1]);
 
     for (const args of [[], ['--runtime', 'PASS'], ['--ran', 'x'], ['--runtime', 'FINE', '--ran', 'x'], ['--one-way'], ['--nope', 'x']]) {

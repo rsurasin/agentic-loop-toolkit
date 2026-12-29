@@ -72,7 +72,7 @@ const INPUT = {
   review_md: [isText, "REVIEW.md from the base branch ('' when it has none)"],
   codeowners: [isText, "CODEOWNERS from the base branch ('' when it has none)"],
   pr_body: [isText, "the PR body ('' when it is empty)"],
-  issue: [(v) => v === null || (isObject(v) && isCount(v.number) && isText(v.title) && (v.body === null || isText(v.body))), 'the linked issue as { number, title, body } (body null when it has none), or null when none is linked'],
+  issues: [listOf((v) => isObject(v) && isCount(v.number) && isText(v.title) && (v.body === null || isText(v.body))), 'the linked issues as a list of { number, title, body } (body null when it has none)'],
   changed_files: [listOf(isFile), 'the pull request files API\'s list of { filename, previous_filename, patch }'],
   changed_files_total: [isCount, "the PR's changed_files count"],
   comments: [listOf(isComment), "the PR's comments from GraphQL as { id, author: { __typename, login } | null, body, createdAt, lastEditedAt }"],
@@ -168,7 +168,7 @@ function runRound(input, { repoRoot } = {}) {
   if (input.failure) return failedRound(input, input.failure.status, [input.failure.reason]);
 
   const publicRepo = input.public_repo;
-  const issue = input.issue && { ...input.issue, body: input.issue.body || '' };
+  const issues = input.issues.map((i) => ({ ...i, body: i.body || '' }));
   const comments = [...input.comments].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const { rounds, errors: stateErrors, ignored: markers } = pub.readRounds(comments, { botLogin: input.bot_login });
   if (rounds.length && !rounds[0].scope) stateErrors.push('round 1 has no scope snapshot');
@@ -201,8 +201,8 @@ function runRound(input, { repoRoot } = {}) {
   const findings = pub.applyFirstGrades(rounds, reported, regrade ? `details in round ${last.reviewed_in}` : undefined).sort((a, b) => risk.RANK[b.severity] - risk.RANK[a.severity]);
 
   const overrides = risk.parseOverrides(comments, risk.parseCodeowners(input.codeowners));
-  const snapshot = round === 1 ? pub.snapshotScope({ body: input.pr_body, issue }) : null;
-  const scope = round === 1 ? null : pub.scopeChanges(rounds[0].scope, input.pr_body, issue);
+  const snapshot = round === 1 ? pub.snapshotScope({ body: input.pr_body, issues }) : null;
+  const scope = round === 1 ? null : pub.scopeChanges(rounds[0].scope, input.pr_body, issues);
   const author = pub.readAuthorData(input.pr_body);
   // Only a code owner takes a one-way door back, not an edit to the PR body.
   if (author.data.one_way_door !== true && rounds.some((r) => (r.door || []).some((k) => k.startsWith('author')))) {
