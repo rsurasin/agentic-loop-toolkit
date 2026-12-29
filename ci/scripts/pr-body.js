@@ -51,7 +51,8 @@ function visibleLines(markdown) {
         line = line.slice(0, open);
       }
     }
-    const mark = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+    // At any indent, for one in a list. More backticks after it make it a code span.
+    const mark = line.match(/^\s*(`{3,}(?!.*`)|~{3,})(.*)$/);
     if (mark && !fence) fence = mark[1];
     else if (mark && mark[1][0] === fence[0] && mark[1].length >= fence.length && !mark[2].trim()) fence = null;
     lines.push({ line, fenced: !!fence });

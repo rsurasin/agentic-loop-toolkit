@@ -262,6 +262,7 @@ test('the scope is every issue the PR closes, whatever branch it targets', async
   assert.deepStrictEqual(await scopeOf('<!-- Refs #1 -->'), [[], '']);
   assert.deepStrictEqual(await scopeOf('Drops `<!--` from text.\n\nCloses #1'), [[1], ''], 'in a code span it hides nothing');
   assert.deepStrictEqual(await scopeOf('```\nCloses #1\n```\nLike `fixes #2` or ``refs `#3` ``, closes `x` #4. Closes #5'), [[5], ''], 'code closes nothing');
+  assert.deepStrictEqual(await scopeOf('- a\n  - b\n\n    ```\n    Closes #1\n    ```\n\n```npm test``` passes.\n\nCloses #2'), [[2], ''], 'a fence in a list, and a span like one');
   assert.deepStrictEqual(await scopeOf('`Refs #1`'), [[], '']);
   // No keyword, another repo's issue, a pull request, and one that can't be read.
   assert.deepStrictEqual(await scopeOf('Hotfix #1, closes o/other#1, closes #50, closes #404'), [[], '']);
