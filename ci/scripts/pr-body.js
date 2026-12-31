@@ -51,10 +51,16 @@ function visibleLines(markdown) {
         line = line.slice(0, open);
       }
     }
-    // At any indent, for one in a list. More backticks after it make it a code span.
-    const mark = line.match(/^\s*(`{3,}(?!.*`)|~{3,})(.*)$/);
-    if (mark && !fence) fence = mark[1];
-    else if (mark && mark[1][0] === fence[0] && mark[1].length >= fence.length && !mark[2].trim()) fence = null;
+    // It opens at any indent, for one in a list, also on the list marker's own
+    // line. More backticks after it make it a code span.
+    const mark = line.match(/^(\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)*)(`{3,}(?!.*`)|~{3,})(.*)$/);
+    if (mark) {
+      const [, before, marks, after] = mark;
+      const indent = before.replace(/\t/g, '    ').length;
+      if (!fence) fence = { marks, indent };
+      // Indented by four or more than the one that opened it, it is only text.
+      else if (!before.trim() && indent <= fence.indent + 3 && marks.startsWith(fence.marks) && !after.trim()) fence = null;
+    }
     lines.push({ line, fenced: !!fence });
   }
   return lines;
