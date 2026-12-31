@@ -493,6 +493,10 @@ test('a base branch that changes during a run stops it, and the next run reviews
     s.push({ 'notes.txt': 'notes\n' }, 'docs: notes');
     return s;
   };
+  const stops = async (s, step) => {
+    assert.deepStrictEqual(await s.step(step), { code: 1, out: {} });
+    assert.match(s.logs[s.logs.length - 1], /base branch changed after this run started/);
+  };
   const nextReviewsAll = async (s) => {
     assert.ok(s.comments.every((c) => pub.decodeState(c.body) === null), 'the stopped run leaves no round');
     s.pull.baseRefName = 'main';
@@ -504,12 +508,8 @@ test('a base branch that changes during a run stops it, and the next run reviews
       const s = await setup(st);
       for (const step of STEPS) {
         s.pull.baseRefName = step === at ? 'easy' : 'main';
-        const { code, out } = await s.step(step);
-        if (step === at) {
-          assert.deepStrictEqual([code, out], [1, {}]);
-          assert.match(s.logs[s.logs.length - 1], /base branch changed after this run started/);
-          if (at === 'prepare') break; // with no mode, the action runs nothing else
-        }
+        await (step === at ? stops(s, step) : s.step(step));
+        if (at === 'prepare') break; // with no mode, the action runs nothing else
         if (step === 'prepare') s.report([]);
       }
       await nextReviewsAll(s);
@@ -521,7 +521,7 @@ test('a base branch that changes during a run stops it, and the next run reviews
       if (url.includes('/pulls/5/files')) s.pull.baseRefName = 'easy';
       return false;
     };
-    assert.deepStrictEqual(await s.step('prepare'), { code: 1, out: {} });
+    await stops(s, 'prepare');
     s.failNext = null;
     await nextReviewsAll(s);
   });
