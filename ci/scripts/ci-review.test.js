@@ -484,6 +484,49 @@ test('a fork, a draft, a missing App and a newer commit fail before anything is 
   assert.deepStrictEqual([s.comments, s.inline], [[], []]);
 });
 
+test('a base branch that changes during a run stops it, and the next run reviews in full', async (t) => {
+  const STEPS = ['prepare', 'check', 'publish'];
+  // On `easy`, which already has the change to src/a.js, the diff leaves it out.
+  const setup = async (st) => {
+    const s = await harness(st);
+    s.git('update-ref', 'refs/remotes/origin/easy', s.push({ 'src/a.js': 'one\ntwo\n' }, 'feat: retry'));
+    s.push({ 'notes.txt': 'notes\n' }, 'docs: notes');
+    return s;
+  };
+  const stops = async (s, step) => {
+    assert.deepStrictEqual(await s.step(step), { code: 1, out: {} });
+    assert.match(s.logs[s.logs.length - 1], /base branch changed after this run started/);
+  };
+  const nextReviewsAll = async (s) => {
+    assert.ok(s.comments.every((c) => pub.decodeState(c.body) === null), 'the stopped run leaves no round');
+    s.pull.baseRefName = 'main';
+    assert.strictEqual((await s.step('prepare')).out.mode, 'review');
+    assert.match(fs.readFileSync(path.join(s.dir, 'diff.patch'), 'utf8'), /^\+two$/m);
+  };
+  for (const at of STEPS) {
+    await t.test(`changed for ${at} alone`, async (st) => {
+      const s = await setup(st);
+      for (const step of STEPS) {
+        s.pull.baseRefName = step === at ? 'easy' : 'main';
+        await (step === at ? stops(s, step) : s.step(step));
+        if (at === 'prepare') break; // with no mode, the action runs nothing else
+        if (step === 'prepare') s.report([]);
+      }
+      await nextReviewsAll(s);
+    });
+  }
+  await t.test('changed while the file list is read', async (st) => {
+    const s = await setup(st);
+    s.failNext = (_, url) => {
+      if (url.includes('/pulls/5/files')) s.pull.baseRefName = 'easy';
+      return false;
+    };
+    await stops(s, 'prepare');
+    s.failNext = null;
+    await nextReviewsAll(s);
+  });
+});
+
 test('a PR by Dependabot passes only if it moves pins, with no secrets, no model and no post', async (t) => {
   const s = await harness(t);
   const pin = (action, sha, version) => `    - uses: ${action}@${sha} # ${version}\n`;

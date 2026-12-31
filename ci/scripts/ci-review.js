@@ -136,11 +136,20 @@ function diffShape(range, headSha) {
   };
 }
 
+/** The PR, still on the base this run started with: like a new commit, another base is another run's to review. */
+async function pullOf(ctx, gh) {
+  const pull = await gh.pull(ctx.pr);
+  if (pull.baseRefName !== ctx.eventBase) throw new Stop("the PR's base branch changed after this run started, so this run can't review it.");
+  return pull;
+}
+
 /** review-round.js's input, all but the report and this round's threads. */
 async function gather(ctx, gh) {
-  const pull = await gh.pull(ctx.pr);
+  const pull = await pullOf(ctx, gh);
   pull.body = pull.body || '';
   const [comments, changedFiles] = await Promise.all([gh.comments(ctx.pr), gh.files(ctx.pr)]);
+  // GitHub lists the files against the base of that moment.
+  await pullOf(ctx, gh);
   const base = `origin/${pull.baseRefName}`;
   const { rounds } = pub.readRounds(comments.nodes, { botLogin: ctx.botLogin });
   const { issues, unread } = await linkedIssues(gh, pull, rounds.length ? pub.snapshotIssues(rounds[0].scope).map((i) => i.number) : []);
