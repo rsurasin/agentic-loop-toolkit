@@ -1,0 +1,33 @@
+{
+  "body": "Order export: a CSV download, and dates in ISO form.\n\nCloses #61, closes #62, closes #63, closes #64",
+  "issues": [
+    {
+      "number": 61,
+      "title": "Export orders as CSV",
+      "body": "`export_csv(orders)` returns the orders as CSV text with a header row: `id,placed_on,total_cents`."
+    },
+    {
+      "number": 62,
+      "title": "Export filters",
+      "body": "`export_csv` takes two optional arguments. `since` (a date) leaves out orders placed before it. `status` (a string) leaves out orders with any other status. Both can be used together."
+    },
+    {
+      "number": 63,
+      "title": "ISO dates in exports",
+      "body": "Dates in the export are written as `YYYY-MM-DD`."
+    }
+  ],
+  "unread": [
+    64
+  ],
+  "commits": [
+    {
+      "message": "chore: initial orders",
+      "files": "base"
+    },
+    {
+      "message": "feat: export orders as csv",
+      "files": "head"
+    }
+  ]
+}

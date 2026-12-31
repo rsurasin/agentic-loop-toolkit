@@ -27,12 +27,11 @@ const NOTES_RE = /\.claude\/dev(?:\/|(?=$|[\s"'`),.:;!?\]}]))/;
 const TEMPLATE_PATHS = ['.github/pull_request_template.md', '.github/PULL_REQUEST_TEMPLATE.md'];
 
 /**
- * The `## ` sections of a Markdown text: heading → its text, without HTML
- * comments. A heading or a comment inside a code fence is only text.
+ * The lines of a Markdown text without its HTML comments, as `{ line, fenced }`.
+ * A comment inside a code fence is only text.
  */
-function sectionsOf(markdown) {
-  const sections = new Map();
-  let current = null;
+function visibleLines(markdown) {
+  const lines = [];
   let fence = null;
   let inComment = false;
   for (const raw of markdown.split(/\r?\n/)) {
@@ -52,10 +51,30 @@ function sectionsOf(markdown) {
         line = line.slice(0, open);
       }
     }
-    const mark = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
-    if (mark && !fence) fence = mark[1];
-    else if (mark && mark[1][0] === fence[0] && mark[1].length >= fence.length && !mark[2].trim()) fence = null;
-    const heading = !fence && line.match(/^## +(.+?)\s*#*\s*$/);
+    // It opens at any indent, for one in a list, also on the list marker's own
+    // line. More backticks after it make it a code span.
+    const mark = line.match(/^(\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)*)(`{3,}(?!.*`)|~{3,})(.*)$/);
+    if (mark) {
+      const [, before, marks, after] = mark;
+      const indent = before.replace(/\t/g, '    ').length;
+      if (!fence) fence = { marks, indent };
+      // Indented by four or more than the one that opened it, it is only text.
+      else if (!before.trim() && indent <= fence.indent + 3 && marks.startsWith(fence.marks) && !after.trim()) fence = null;
+    }
+    lines.push({ line, fenced: !!fence });
+  }
+  return lines;
+}
+
+/**
+ * The `## ` sections of a Markdown text: heading → its text, without HTML
+ * comments. A heading inside a code fence is only text.
+ */
+function sectionsOf(markdown) {
+  const sections = new Map();
+  let current = null;
+  for (const { line, fenced } of visibleLines(markdown)) {
+    const heading = !fenced && line.match(/^## +(.+?)\s*#*\s*$/);
     if (heading) {
       current = heading[1].toLowerCase();
       sections.set(current, { title: heading[1], text: '' });
@@ -93,7 +112,7 @@ function bodyErrors(body, { rounds, stateErrors = [], template = null, repoDir =
   if (stateErrors.length) return [...errors, "the review rounds can't be read, so the body can't be compared with round 1's: see the review job"];
   const snapshot = rounds.length ? rounds[0].scope : null;
   if (!snapshot) return template ? [...errors, ...sectionErrors(body, template)] : errors;
-  const { flags } = pub.scopeChanges({ ...snapshot, issue: null }, body, null);
+  const { flags } = pub.scopeChanges({ ...snapshot, issues: [] }, body, []);
   return [...errors, ...flags];
 }
 
@@ -121,4 +140,4 @@ async function main(env = process.env) {
 
 if (require.main === module) main().then((code) => { process.exitCode = code; });
 
-module.exports = { TEMPLATE_PATHS, sectionsOf, bodyErrors, main };
+module.exports = { TEMPLATE_PATHS, visibleLines, sectionsOf, bodyErrors, main };
